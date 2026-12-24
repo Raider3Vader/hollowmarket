@@ -6,7 +6,9 @@ import { loadSettings, saveSettings } from './core/settings';
 import { compileMap } from './maps/compile';
 import { hollowmarket } from './maps/hollowmarket';
 import { Player, wrap } from './player/player';
-import { Avatar } from './render/avatar';
+import { Character } from './character/character';
+import { MODELS } from './character/models';
+import { motionOf, surroundings } from './player/motion';
 import { WorldView } from './render/world';
 import { DebugView } from './ui/debug';
 
@@ -23,7 +25,9 @@ async function start() {
   const world = new WorldView(map, solids, climbs);
   const player = new Player(phys, climbs);
   const rig = new CameraRig(phys);
-  const avatar = new Avatar();
+  const wanted = new URLSearchParams(location.search).get('look');
+  const avatar = new Character(MODELS.find((m) => m.id === wanted) ?? MODELS[0]);
+  const env = surroundings(phys);
   world.scene.add(avatar.group);
   const camera = new PerspectiveCamera(62, 1, 0.08, 400);
   camera.rotation.order = 'YXZ';
@@ -92,7 +96,7 @@ async function start() {
         const h = (a: Parameters<Input['isHeld']>[0]) => (input.isHeld(a) ? 1 : 0);
         player.tick(TICK, {
           x: h('right') - h('left'), y: h('forward') - h('back'), yaw: rig.yaw,
-          run: !!h('run'), aim: first || !!h('aim'),
+          run: !!h('run'), aim: !!h('aim'), first,
           sneak: input.take('sneak'), jump: input.take('jump'), act: input.take('act'),
         });
       }
@@ -100,13 +104,14 @@ async function start() {
     const a = spare / TICK;
     feet.lerpVectors(player.prev, player.pos, a);
     const heading = player.prevHeading + wrap(player.heading - player.prevHeading) * a;
-    const isFirst = playing && player.aiming;
+    const isFirst = playing && (first || player.aiming);
     const speed = Math.hypot(player.vel.x, player.vel.z);
     rig.update(dt, {
       feet, height: player.height, sneaking: player.sneaking, first: isFirst,
       running: speed > 4.4, climbing: player.state === 'hang' || player.state === 'climb',
     });
-    avatar.update(dt, player, feet, heading, Math.max(0, Math.min(1, (rig.gap - 0.45) / 0.55)));
+    avatar.update(playing ? dt : 0, motionOf(player, feet, heading, spare), env);
+    avatar.fade(Math.max(0, Math.min(1, (rig.gap - 0.45) / 0.55)));
     camera.position.copy(rig.pos);
     camera.rotation.set(rig.pitch, rig.yaw, 0);
     if (Math.abs(camera.fov - rig.fov) > 0.01) { camera.fov = rig.fov; camera.updateProjectionMatrix(); }
@@ -125,7 +130,7 @@ async function start() {
   });
 
   // For testing from the browser console.
-  Object.assign(window, { hm: { player, rig, input, renderer, camera, world, advance, setPlaying, draw: () => renderer.render(world.scene, camera) } });
+  Object.assign(window, { hm: { avatar, player, rig, input, renderer, camera, world, advance, setPlaying, draw: () => renderer.render(world.scene, camera) } });
   play.disabled = false;
   play.textContent = 'Play';
 }

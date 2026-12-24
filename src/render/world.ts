@@ -26,7 +26,7 @@ export class WorldView {
     }
     this.stairs(map);
     this.climbs(climbs);
-    this.dress(map);
+    this.dress(map, solids);
     this.build();
 
     const k = map.sky;
@@ -139,7 +139,7 @@ export class WorldView {
   }
 
   /** Doors, windows and timber frames. For looks and scale only. */
-  private dress(map: MapDef) {
+  private dress(map: MapDef, solids: Solid[]) {
     let i = 0;
     for (const h of map.houses) for (const side of ['n', 's', 'e', 'w'] as Side[]) {
       i++;
@@ -158,12 +158,22 @@ export class WorldView {
       const n = Math.max(1, Math.round(len / 2.6)), gap = len / n, door = i % n;
       for (let k = 0; k < n; k++) {
         const a = lo + gap * (k + 0.5);
-        if (k === door && h.id !== 'tower' && i % 3 !== 0) {
+        // Nothing sits behind a ladder or vines.
+        if (map.climbs.some((c) => c.house === h.id && c.side === side && Math.abs(c.at - a) < (c.width ?? 0.7) / 2 + 0.5)) continue;
+        // Nor behind a wall, bridge, beam or stair that touches this one.
+        const f = face + (nx + nz) * 0.07, covered = (y: number, tall: number) => solids.some((s) => {
+          const inside = (p: Vector3, half: Vector3) => Math.abs((nx ? f : a) - p.x) < half.x + (nx ? 0.04 : 0.48) && Math.abs((nx ? a : f) - p.z) < half.z + (nx ? 0.48 : 0.04) && Math.abs(y - p.y) < half.y + tall / 2;
+          if (s.kind === 'box') return s.mat !== 'wood' && s.mat !== 'ground' && inside(s.center, s.half);
+          if (s.kind !== 'ramp') return false;
+          const lo = s.points.reduce((m, p) => m.clone().min(p), s.points[0]), hi = s.points.reduce((m, p) => m.clone().max(p), s.points[0]);
+          return inside(lo.clone().add(hi).multiplyScalar(0.5), hi.clone().sub(lo).multiplyScalar(0.5));
+        });
+        if (k === door && !covered(1.05, 2) && h.id !== 'tower' && i % 3 !== 0) {
           put(a, 1.05, 1.15, 2.1, 'timber', 0.08);
           put(a, 1, 0.95, 2, 'dark', 0.1);
-        } else if (framed) this.window(put, a, 1.55, (i * 7 + k * 3) % 11 === 0);
-        if (framed && top > 4) this.window(put, a, 3.65, (i * 5 + k * 3) % 7 === 0);
-        if (!framed && top > 5) { put(a, 3.6, 0.7, 2.2, 'stone', 0.07); put(a, 3.6, 0.45, 1.9, 'dark', 0.09); }
+        } else if (framed && !covered(1.55, 1)) this.window(put, a, 1.55, (i * 7 + k * 3) % 11 === 0);
+        if (framed && top > 4 && !covered(3.65, 1)) this.window(put, a, 3.65, (i * 5 + k * 3) % 7 === 0);
+        if (!framed && top > 5 && !covered(3.6, 2.2)) { put(a, 3.6, 0.7, 2.2, 'stone', 0.07); put(a, 3.6, 0.45, 1.9, 'dark', 0.09); }
       }
     }
   }

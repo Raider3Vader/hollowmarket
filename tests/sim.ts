@@ -27,7 +27,7 @@ export async function makeSim() {
     step(c: Partial<Command>) {
       player.tick(DT, { ...idle(rig.yaw), ...c });
       rig.update(DT, {
-        feet: player.pos, height: player.height, sneaking: player.sneaking, first: !!c.aim,
+        feet: player.pos, height: player.height, sneaking: player.sneaking, first: !!c.aim || !!c.first,
         running: !!c.run, climbing: player.state === 'hang' || player.state === 'climb',
       });
       const where = () => `${player.state}/${player.script?.clip ?? '-'} ${player.pos.toArray().map((v) => v.toFixed(2))} yaw ${rig.yaw.toFixed(2)} pitch ${rig.pitch.toFixed(2)}`;

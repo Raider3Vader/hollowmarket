@@ -8,7 +8,16 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 - One camera for third and first person, swept from inside the body so it cannot pass a wall.
 - Jake's choices: name Hollowmarket, ledges plus parkour, "weighty but responsive", public web link.
 
+## Done: alpha 0.1.1, movement fixes from Jake's first play
+- Stall trap: crouching under a low roof now ends by itself, and sneaking only refuses drops over about 1.35 m.
+- New character: one skinned body, hands and feet planted on rungs and ledges, real cloth cape that collides with the body.
+- V is first person at full speed. Right mouse is aim, a slow walk.
+- Doors and windows no longer sit behind ladders, walls or beams.
+- Four looks in `src/character/models.ts` (Vesper is the default). Jake is choosing one; `?look=` picks one in the game.
+
 ## Where things are
+- `src/character/`: `sdf` and `body` build the mesh, `models` holds the outfits, `rig` and `pose` move it, `cape` is the cloth.
+- `models/`: the comparison page. Build with `npx vite build -c vite.models.config.ts`.
 - `src/data/movement.ts`: every number for how moving feels. Tune here first.
 - `src/maps/hollowmarket.ts`: the map as data. `compile.ts` turns it into shapes for both physics and drawing.
 - `src/player/`: movement states and ledge finding. No keys and no map names in here.
@@ -19,12 +28,16 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 ## Learned
 - Rapier's character controller loses uphill movement if also pushed down. Keep ground moves flat and let it snap.
 
+- Cloth: move the old position along with every push, turn and sudden start, or collisions fling the cape. Its clock is game time so tests repeat.
+- Vitest hides `console.log` from passing tests.
+
 ## Known gaps
+- On a very sharp turn a sliver of body can show at the cape's edge for a few frames.
 - Shimmying stops at corners.
 - Long falls only slow you down; there is no damage yet.
 - Jump (Space), V and R are additions to the handoff's controls.
 - Guard sight and townsfolk routes will join the debug view when they exist.
 - Not tested: Safari, Firefox, a slow laptop, 40 townsfolk on screen.
 
-## Next: alpha 0.2, first kill (after Jake's feedback on 0.1)
+## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.1 and choice of character)
 One target with a routine, dagger takedown, dossier, hideout.

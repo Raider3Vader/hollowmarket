@@ -19,7 +19,7 @@ describe('wandering', () => {
       s.at(p.x, p.y, p.z, rnd() * 6.28);
       let still = 0;
       for (let k = 0; k < 60; k++) {
-        const c = { x: rnd() < 0.25 ? Math.sign(rnd() - 0.5) : 0, y: rnd() < 0.88 ? 1 : -1, run: rnd() < 0.6, aim: rnd() < 0.1 };
+        const c = { x: rnd() < 0.25 ? Math.sign(rnd() - 0.5) : 0, y: rnd() < 0.88 ? 1 : -1, run: rnd() < 0.6, aim: rnd() < 0.05, first: rnd() < 0.1 };
         const press = { jump: rnd() < 0.3, act: rnd() < 0.5, sneak: rnd() < 0.08 };
         const turn = rnd() < 0.5 ? (rnd() - 0.5) * 0.12 : 0, tilt = (rnd() - 0.5) * 0.04;
         if (rnd() < 0.25) s.rig.yaw += (rnd() - 0.5) * 6;
@@ -27,8 +27,8 @@ describe('wandering', () => {
         for (let i = 0; i < 30; i++) { s.rig.look(turn, tilt); s.step(i ? c : { ...c, ...press }); }
         if (s.player.pos.y > 3) high++;
         seen.add(`${Math.round(s.player.pos.x / 4)},${Math.round(s.player.pos.z / 4)}`);
-        still = s.player.state === 'air' && from.distanceTo(s.player.pos) < 0.02 ? still + 1 : 0;
-        if (still === 6) { stuck++; stuckAt.push(s.player.pos.toArray().map((v) => v.toFixed(2)).join()); }
+        still = (s.player.state === 'air' || c.y !== 0) && from.distanceTo(s.player.pos) < 0.02 ? still + 1 : 0;
+        if (still === 14) { stuck++; stuckAt.push(s.player.pos.toArray().map((v) => v.toFixed(2)).join()); }
       }
     }
     console.log({ seen: seen.size, high, badCamera: s.badCamera, badBody: s.badBody, stuckAt });

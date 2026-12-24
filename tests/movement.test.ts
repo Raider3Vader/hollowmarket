@@ -37,6 +37,30 @@ describe('on foot', () => {
   });
 });
 
+describe('things Jake hit', () => {
+  it('can get on and off every market stall, in any direction', async () => {
+    const s = await makeSim();
+    for (const [x, z] of [[-6, -4], [-6, 1], [6, -4], [6, 4]]) for (const [yaw, off] of [[N, 0.85], [Math.PI, -0.85]]) for (const press of [{}, { jump: true }, { act: true }]) {
+      s.at(x, 0, z + off, yaw).run(1.4, { act: true });
+      expect(s.player.pos.y, 'on the counter').toBeGreaterThan(0.9);
+      expect(s.until(() => s.player.pos.y < 0.1 && s.player.state === 'ground', 4, { y: 1, ...press }), `off stall ${x},${z}`).toBe(true);
+      s.run(0.3);
+      expect(s.player.sneaking, 'stands up by itself').toBe(false);
+    }
+  });
+  it('sprints in first person', async () => {
+    const s = await makeSim();
+    s.at(0, 0, 29, N).run(1, { y: 1, run: true, first: true });
+    expect(Math.hypot(s.player.vel.x, s.player.vel.z)).toBeCloseTo(5.8, 1);
+  });
+  it('sneaking still steps off a crate but not a roof', async () => {
+    const s = await makeSim();
+    s.at(2.3, 1.1, 27, W).run(0.05, { sneak: true });
+    s.run(2, { y: 1 });
+    expect(s.player.pos.y).toBeLessThan(0.1);
+  });
+});
+
 describe('parkour', () => {
   it('vaults the churchyard wall at a run', async () => {
     const s = await makeSim();

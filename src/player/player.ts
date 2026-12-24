@@ -12,12 +12,14 @@ export interface Command {
   yaw: number;
   run: boolean;
   aim: boolean;
+  /** Looking through the character's eyes: face the view, at normal speeds. */
+  first: boolean;
   sneak: boolean;
   jump: boolean;
   act: boolean;
 }
 
-export const idle = (yaw = 0): Command => ({ x: 0, y: 0, yaw, run: false, aim: false, sneak: false, jump: false, act: false });
+export const idle = (yaw = 0): Command => ({ x: 0, y: 0, yaw, run: false, aim: false, first: false, sneak: false, jump: false, act: false });
 
 export type State = 'ground' | 'air' | 'script' | 'hang' | 'climb';
 export type Clip = 'mantle' | 'vault' | 'leap' | 'lower';
@@ -28,6 +30,8 @@ interface Script {
   time: number;
   dur: number;
   faceTo: number;
+  fromGround: boolean;
+  fromLedge: Vector3 | null;
   end: 'ground' | 'hang' | 'climb';
   ledge: Ledge | null;
   climb: Climb | null;
@@ -63,6 +67,8 @@ export class Player {
   private buffer = 0;
   private noCatch = 0;
   private hold = 0;
+  /** Crouched only because there was no headroom, not by choice. */
+  private ducked = false;
   private wasForward = false;
   private promptWait = 0;
   private spawnAt = new Vector3();
@@ -119,7 +125,8 @@ export class Player {
   // ---- On foot -----------------------------------------------------------
 
   private onGround(dt: number, cmd: Command, wish: Vector3) {
-    if (cmd.sneak) this.setSneak(!this.sneaking);
+    if (cmd.sneak) { this.setSneak(!this.sneaking); this.ducked = false; }
+    if (this.ducked && this.setSneak(false)) this.ducked = false;
     if (this.sneaking && cmd.run && !cmd.aim && wish.lengthSq() > 0.1) this.setSneak(false);
     this.recover = Math.max(0, this.recover - dt);
     if (this.recover === 0) this.rolling = false;
@@ -145,7 +152,7 @@ export class Player {
     const slow = this.recover > 0 ? (this.rolling ? 0.8 : 0.15) : 1;
     this.steer(wish.clone().multiplyScalar(top * slow), wish.lengthSq() > 0.01 ? M.accel : M.brake, dt);
     this.face(cmd, wish, dt);
-    if (this.sneaking) this.guardEdge(dt);
+    if (this.sneaking && !this.ducked) this.guardEdge(dt);
 
     this.vel.y = 0;
     // Sliding along an uphill slope costs speed, so ask for a little more to make up for it.
@@ -188,7 +195,7 @@ export class Player {
 
   /** The way the player means to go: input first, otherwise where they face. */
   private intent(cmd: Command, wish: Vector3) {
-    return wish.lengthSq() > 0.1 ? wish.clone().normalize() : forwardOf(cmd.aim ? cmd.yaw : this.heading);
+    return wish.lengthSq() > 0.1 ? wish.clone().normalize() : forwardOf(cmd.aim || cmd.first ? cmd.yaw : this.heading);
   }
 
   private steer(target: Vector3, rate: number, dt: number) {
@@ -199,7 +206,7 @@ export class Player {
   }
 
   private face(cmd: Command, wish: Vector3, dt: number) {
-    if (cmd.aim) this.turnTo(cmd.yaw, dt, 22);
+    if (cmd.aim || cmd.first) this.turnTo(cmd.yaw, dt, 22);
     else if (wish.lengthSq() > 0.01) this.turnTo(yawOf(wish), dt, M.turnRate);
   }
 
@@ -236,14 +243,14 @@ export class Player {
     return this.phys.capsuleFree(p.clone().setY(p.y + 0.04), this.height - 0.08, M.radius - 0.03);
   }
 
-  /** Sneaking never walks off a drop. */
+  /** Sneaking never walks off a real drop, but small steps down are fine. */
   private guardEdge(dt: number) {
     const safe = (vx: number, vz: number) => {
       const len = Math.hypot(vx, vz);
       if (len < 0.01) return true;
       const k = dt + 0.12 / len;
       const p = new Vector3(this.pos.x + vx * k, this.pos.y + 0.4, this.pos.z + vz * k);
-      return !!this.phys.ray(p, new Vector3(0, -1, 0), 1.1);
+      return !!this.phys.ray(p, new Vector3(0, -1, 0), 1.75);
     };
     if (safe(this.vel.x, this.vel.z)) return;
     if (safe(this.vel.x, 0)) this.vel.z = 0;
@@ -321,7 +328,7 @@ export class Player {
     const over = l.stand.at.clone().setY(topY);
     if (!this.clear([from.clone().setY(from.y + 0.05), near, up, over])) return false;
     this.begin({
-      clip, path: [from, near, up, l.stand.at.clone()], dur: 0.3 + h * 0.24, faceTo: yawOf(l.normal.clone().negate()),
+      clip, path: [from, near, up, l.stand.at.clone()], dur: 0.42 + h * 0.36, faceTo: yawOf(l.normal.clone().negate()),
       end: 'ground', ledge: l, climb: null, exit: l.normal.clone().multiplyScalar(-1.4), sneak: l.stand.sneak,
     });
     return true;
@@ -342,7 +349,7 @@ export class Player {
       path.push(at);
     }
     this.begin({
-      clip, path, dur: 0.2 + from.distanceTo(at) * 0.15, faceTo: yawOf(l.normal.clone().negate()),
+      clip, path, dur: (clip === 'lower' ? 0.55 : this.state === 'ground' ? 0.42 : 0.3) + from.distanceTo(at) * 0.14, faceTo: yawOf(l.normal.clone().negate()),
       end: 'hang', ledge: l, climb: null, exit: new Vector3(), sneak: false,
     });
     return true;
@@ -382,8 +389,8 @@ export class Player {
 
   // ---- Scripted moves ----------------------------------------------------
 
-  private begin(s: Omit<Script, 'time'>) {
-    this.script = { ...s, time: 0 };
+  private begin(s: Omit<Script, 'time' | 'fromGround' | 'fromLedge'>) {
+    this.script = { ...s, time: 0, fromGround: this.state === 'ground', fromLedge: this.state === 'hang' ? this.ledge!.edge.clone() : null };
     this.state = 'script';
     this.ledge = s.ledge;
     this.climb = s.climb;
@@ -398,8 +405,7 @@ export class Player {
     const s = this.script!;
     s.time += dt;
     const t = Math.min(1, s.time / s.dur);
-    // Vaults keep their pace; climbs ease in and out.
-    along(s.path, s.clip === 'vault' ? t : t * t * (3 - 2 * t), this.pos);
+    along(s.path, pace(s, t), this.pos);
     this.turnTo(s.faceTo, dt, 14);
     if (t < 1) return;
     this.script = null;
@@ -407,7 +413,7 @@ export class Player {
     if (s.end === 'hang') { this.state = 'hang'; return; }
     this.ledge = null;
     if (s.end === 'climb') { this.state = 'climb'; return; }
-    if (s.sneak) { this.sneaking = true; this.setHeight(M.sneakHeight); }
+    if (s.sneak) { this.sneaking = this.ducked = true; this.setHeight(M.sneakHeight); }
     this.vel.copy(s.exit);
     this.state = 'air';
     this.air = 0;
@@ -536,7 +542,9 @@ export class Player {
       const l = findLedges(this.phys, this.pos, c.normal.clone().negate(), 1.4, 2.2, 0.8).find((k) => k.stand);
       if (l && this.startMantle(l)) return;
     }
-    const step = up > 0 ? M.climbUp * dt : up < 0 ? -M.climbDown * dt : 0;
+    // Each pull surges and then eases, in time with the hands.
+    const pull = 0.45 + 1.1 * Math.sin((Math.PI * this.pos.y) / 0.32) ** 2;
+    const step = up > 0 ? M.climbUp * pull * dt : up < 0 ? -M.climbDown * dt : 0;
     const y = Math.min(this.pos.y + step, topY);
     const side = Math.abs(cmd.x) > 0.3 && c.halfWidth > 0.5 ? Math.sign(wish.dot(c.along)) * 1.1 * dt : 0;
     const next = this.climbPos(c, this.alongOf(c, this.pos) + side, y);
@@ -566,6 +574,19 @@ export class Player {
     if (this.climbs.some((c) => this.nearTop(c, dir)) || findDrop(this.phys, this.pos, dir)) return 'E  Climb down';
     return '';
   }
+}
+
+/** How far along its path a scripted move is. */
+function pace(s: Script, t: number): number {
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  if (s.clip === 'vault') return t;
+  if (s.clip === 'leap' && s.fromGround) return t < 0.2 ? 0 : 1 - (1 - (t - 0.2) / 0.8) ** 2;
+  if (s.clip === 'leap') return ease(Math.max(0, (t - 0.12) / 0.88));
+  if (s.clip === 'lower') return ease(t);
+  // Climbing up: gather, a strong pull, a beat, then press and step over.
+  const u = s.fromGround ? Math.max(0, (t - 0.14) / 0.86) : t;
+  const two = u < 0.5 ? 0.5 * ease(u * 2) : 0.5 + 0.5 * ease(u * 2 - 1);
+  return two * 0.6 + u * 0.4;
 }
 
 /** Point part-way along a path of straight pieces. */

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Hollowmarket character models</title>
+<meta name="claude:search" content="An interactive 3D viewer comparing four hooded assassin character designs for the game Hollowmarket: Vesper, Rook, Shade and Magpie. Pick one or see all four, choose a move such as run, climb or vault, and drag to turn the camera. Dark, foggy medieval street look." />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+:root { color-scheme: dark; --ink: #ece8df; --dim: #b9b5aa; --ground: #16181c; --pale: #dcd6c8; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground); color: var(--ink); font: 16px/1.5 "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+header { position: fixed; left: 0; right: 0; top: 0; padding: 20px max(20px, 3vw) 40px; pointer-events: none; background: linear-gradient(#16181ce0, #16181c00); }
+h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 500; line-height: 1.1; }
+#note { margin: 6px 0 0; max-width: 34rem; color: var(--ink); min-height: 3em; }
+footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 44px max(20px, 3vw) 18px; display: flex; flex-wrap: wrap; gap: 12px 32px; background: linear-gradient(#16181c00, #16181ceb 40%); pointer-events: none; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+legend { padding: 0 0 5px; color: var(--dim); font-size: 14px; }
+button { font: inherit; color: var(--ink); min-height: 44px; padding: 6px 16px; background: #2a2d33; border: 0; border-radius: 4px; cursor: pointer; }
+button:hover { background: #3a3e46; }
+button[aria-pressed=true] { background: var(--pale); color: #17191d; }
+:focus-visible { outline: 2px solid #e0b070; outline-offset: 2px; }
+#wait { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+@media (max-width: 600px) { button { padding: 6px 12px; } footer { gap: 8px 20px; padding-bottom: 12px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the characters. Drag to turn, scroll to zoom."></canvas>
+<header><h1>Choose the assassin</h1><p id="note">Four designs that move with the game's own code. Choose a name to look closer, drag to turn, scroll to zoom.</p></header>
+<p id="wait" role="status">Making the characters</p>
+<footer>
+  <fieldset><legend>Character</legend><span id="who" style="display:contents"></span></fieldset>
+  <fieldset><legend>Move</legend><span id="what" style="display:contents"></span></fieldset>
+</footer>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
