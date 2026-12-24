@@ -24,7 +24,7 @@ export interface Face {
 }
 
 /** Flat polygon as a fan from its first corner, turned to face out of the wall. */
-function polygon(pts: Vector3[], out: Vector3, uv?: number[]): BufferGeometry {
+export function polygon(pts: Vector3[], out: Vector3, uv?: number[]): BufferGeometry {
   const n = new Vector3();
   for (let i = 1; i + 1 < pts.length; i++) n.add(pts[i].clone().sub(pts[0]).cross(pts[i + 1].clone().sub(pts[0])));
   const flip = n.dot(out) < 0, pos: number[] = [], tex: number[] = [];

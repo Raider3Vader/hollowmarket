@@ -205,12 +205,14 @@ export class Cape {
     for (let i = this.cols; i < this.p.length; i++) {
       was.copy(this.p[i]);
       const p = this.p[i], col = i % this.cols, u = this.round[col], over = this.panel.over ?? 0;
+      // A cape lies close at the shoulders, where the hood covers it, and stands off lower down.
+      const tuck = this.panel.bone === 'chest' ? Math.min(1, Math.max(0, Math.floor(i / this.cols) - 1) / 2) : 1;
       for (const b of this.bumpers) {
         // A raised arm slips under the top layer of a cloak instead of lifting it over the hood.
         if (over && !b.back) continue;
         v.subVectors(b.b, b.a);
         const t = Math.max(0, Math.min(1, n.subVectors(p, b.a).dot(v) / Math.max(1e-6, v.lengthSq())));
-        const r = b.ra + (b.rb - b.ra) * t + (b.back ? over + (this.panel.gap ?? 0) : 0);
+        const r = b.ra + (b.rb - b.ra) * t + (b.back ? over + (this.panel.gap ?? 0) * tuck : b.out && !tuck ? -0.008 : 0);
         n.subVectors(p, v.multiplyScalar(t).add(b.a));
         const d = n.length();
         if (d >= r) continue;

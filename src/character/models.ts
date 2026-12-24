@@ -34,9 +34,9 @@ export const MODELS: Model[] = [
   { id: 'vesper', name: 'Vesper', note: 'Folded black mask, plain long coat, and a one-sided cape cut on the slant.',
     panels: [
       // The cape runs from the breastbone round the left shoulder to the right shoulder blade.
-      // It is cut to a point at each end and rides high on the left.
+      // It is cut to a point at each end and rides high on the left. Its front edge tucks under the hood.
       { bone: 'chest', cols: 23, rows: 14, flare: 1.42, gap: 0.03, pleat: 0.25, stiff: 3, sleeve: true, bars: [0.31, 0.62], color: '#333232',
-        top: (u) => { const a = mix(-3.05, 1.2, u), s = Math.abs(Math.sin(a)); return oval(a, 0.238, 0.158, 1.42 - 0.04 * s ** 3, 0.012); },
+        top: (u) => { const a = mix(-3.05, 1.2, u), s = Math.abs(Math.sin(a)), under = Math.min(1, Math.max(0, a / 0.9)); return oval(a, mix(0.232, 0.238, under), mix(0.144, 0.158, under), 1.42 - 0.04 * s ** 3, 0.012); },
         length: (u) => (u < 0.45 ? mix(1.1, 0.78, u / 0.45) : mix(0.78, 1.08, (u - 0.45) / 0.55)) },
       ...[-1, 1].map((s): Panel => ({
         bone: 'hips', cols: 11, rows: 10, flare: 1.22, gap: -0.02, pleat: 0.2, stiff: 1.2, color: '#333232', length: () => 0.56,

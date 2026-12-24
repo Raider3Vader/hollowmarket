@@ -136,7 +136,7 @@ async function start() {
       for (let i = 0; i < t * 60; i++) step(1 / 60);
       renderer.render(world.scene, camera);
     },
-    play: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, info: renderer.info,
+    play: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, info: renderer.info, scene: world.scene, camera,
   } });
 }
 start().catch((e) => { console.error(e); const w = $('wait') ?? document.body; w.textContent = 'This browser could not show the models. It needs WebGL 2.'; });

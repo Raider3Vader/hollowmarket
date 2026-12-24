@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { B } from '../../src/character/rig';
-import { count, newPart, type Part } from './person';
+import { count, keep, newPart, type Part } from './person';
 
 type W = Map<number, number>;
 const CELL = 0.035;
@@ -44,6 +44,8 @@ export class Surface {
     p.x += nx * (gap - d); p.y += ny * (gap - d); p.z += nz * (gap - d);
     return true;
   }
+  /** The place on the body closest to a point, lifted off by a gap. */
+  rest(p: Vector3, gap: number) { const i = this.nearest(p, 3); return i < 0 ? p.clone() : new Vector3(this.pts[i * 3] + this.nrm[i * 3] * gap, this.pts[i * 3 + 1] + this.nrm[i * 3 + 1] * gap, this.pts[i * 3 + 2] + this.nrm[i * 3 + 2] * gap); }
   near(p: Vector3, reach: number) { const i = this.nearest(p); return i >= 0 && Math.hypot(this.pts[i * 3] - p.x, this.pts[i * 3 + 1] - p.y, this.pts[i * 3 + 2] - p.z) < reach; }
   weights(p: Vector3): W { const i = this.nearest(p, 4); return i < 0 ? new Map([[B.chest, 1]]) : this.w[i]; }
 }
@@ -106,11 +108,13 @@ export function normals(p: Part) {
 const setW = (p: Part, w: W) => { const t = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), s = t.reduce((q, x) => q + x[1], 0); for (let c = 0; c < 4; c++) { p.bones.push(t[c]?.[0] ?? 0); p.weights.push((t[c]?.[1] ?? 0) / s); } };
 
 /** Turn settled cloth into a part with an inside and a hem. */
-export function sew(s: Sheet, look: Look, thick: number, bend: (p: Vector3, i: number) => W, smooth = 14): Part {
+export function sew(s: Sheet, look: Look, thick: number, bend: (p: Vector3, i: number) => W, smooth = 14, /** Points sewn together. */ sewn: [number, number][] = []): Part {
   const n = s.p.length, near: Set<number>[] = Array.from({ length: n }, () => new Set());
   for (let t = 0; t < s.tris.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { near[s.tris[t + a]].add(s.tris[t + b]); near[s.tris[t + b]].add(s.tris[t + a]); }
+  for (const [a, b] of sewn) { const all = new Set([...near[a], ...near[b]]); near[a] = all; near[b] = all; }
   let w = s.p.map((p, i) => bend(p, i));
   for (let k = 0; k < smooth; k++) w = w.map((m, i) => { const o: W = new Map(); for (const [b, x] of m) o.set(b, x * 0.5); for (const j of near[i]) for (const [b, x] of w[j]) o.set(b, (o.get(b) ?? 0) + (x * 0.5) / near[i].size); return o; });
+  for (const [a, b] of sewn) { const m: W = new Map(); for (const q of [w[a], w[b]]) for (const [k, x] of q) m.set(k, (m.get(k) ?? 0) + x / 2); w[a] = m; w[b] = m; }
   const out = newPart();
   const face = newPart(); face.pos = s.p.flatMap((p) => [p.x, p.y, p.z]); face.idx = [...s.tris]; normals(face);
   for (const side of [0, 1]) for (let i = 0; i < n; i++) {
@@ -120,7 +124,8 @@ export function sew(s: Sheet, look: Look, thick: number, bend: (p: Vector3, i: n
     out.uv.push(s.uv[i * 2], s.uv[i * 2 + 1]); setW(out, w[i]); out.tint.push(1, 1, 1, 1); out.surf.push(1, 0, 0, 1);
   }
   for (let t = 0; t < s.tris.length; t += 3) { const [a, b, c] = s.tris.slice(t, t + 3); out.idx.push(a, b, c, a + n, c + n, b + n); }
-  hem(out, rim(s.tris), n);
+  const shut = new Set(sewn.flat());
+  hem(out, rim(s.tris).filter(([a, b]) => !(shut.has(a) && shut.has(b))), n);
   dye(out, look);
   let deep = s.p.map((p, i) => { let d = 0; for (const j of near[i]) { const e = s.p[j].clone().sub(p); d += (e.x * face.nor[i * 3] + e.y * face.nor[i * 3 + 1] + e.z * face.nor[i * 3 + 2]) / (e.length() || 1); } return d / near[i].size; });
   for (let k = 0; k < 3; k++) deep = deep.map((d, i) => { let m = 0; for (const j of near[i]) m += deep[j]; return d * 0.5 + (m / near[i].size) * 0.5; });
@@ -151,7 +156,7 @@ const mesh = (s: Sheet, id: (r: number, c: number) => number, rows: number, cols
   }
 };
 
-export interface HoodShape { deep: number; tall: number; /** How far it covers the shoulders: a (0 front, going right) to metres. */ reach: (a: number) => number; flare: number; slack: number }
+export interface HoodShape { deep: number; tall: number; /** How far it covers the shoulders: a (0 front, going right) to metres. */ reach: (a: number) => number; flare: number; slack: number; /** Presses the shoulder part onto the clothes below, by angle. */ cling?: { on: Surface; gap: number; where: (a: number) => number } }
 /** A medieval hood: a folded rectangle sewn to a round shoulder cape. */
 export function hood(on: Surface, look: Look, o: HoodShape): Part {
   const s = new Sheet(), NV = 34, NU = 75, half = (NU - 1) / 2, id: number[][] = [], worn: Vector3[] = [];
@@ -203,11 +208,26 @@ export function hood(on: Surface, look: Look, o: HoodShape): Part {
   mesh(s, (r, c) => rows[r][c], K + 1, N, true);
   // Hold the opening and the neck where a person would wear them; the rest hangs.
   s.settle(on, 420, 0.012, () => { for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) { const i = id[v][u], q = Math.abs(u - half) / half; s.p[i].lerp(worn[i], v < 2 ? 0.25 : q > 0.94 ? 0.2 : 0.012); } });
+  // Ease out the crumples where the hood meets the shoulders.
+  const near: Set<number>[] = s.p.map(() => new Set());
+  for (let t = 0; t < s.tris.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { near[s.tris[t + a]].add(s.tris[t + b]); near[s.tris[t + b]].add(s.tris[t + a]); }
+  const edge = new Set(rim(s.tris).flat());
+  for (let u = 0; u < half; u++) { const l = id[NV - 1][u], r = id[NV - 1][NU - 1 - u]; edge.delete(l); edge.delete(r); for (const [x, y] of [[l, r], [r, l]]) for (const j of [...near[y]]) if (j !== x) near[x].add(j); }
+  for (let k = 0; k < 24; k++) {
+    const next = s.p.map((p, i) => { const f = Math.min(1, Math.max(0, (p.y - 1.42) / 0.03)) * Math.min(1, Math.max(0, (1.6 - p.y) / 0.03)) * 0.5; if (!f || edge.has(i)) return p; const m = new Vector3(); for (const j of near[i]) m.add(s.p[j]); return p.clone().lerp(m.divideScalar(near[i].size), f); });
+    next.forEach((p, i) => { on.push(p, 0.011); s.p[i] = p; });
+  }
+  // Sew the two halves together down the back.
+  for (let u = 0; u < half; u++) { const l = s.p[id[NV - 1][u]], r = s.p[id[NV - 1][NU - 1 - u]]; l.lerp(r, 0.5); r.copy(l); }
+  const held = s.p.map((_, i) => { if (!o.cling || i < NV * NU) return 0; const c = i - NV * NU, k = (Math.floor(c / N) + 1) / K; return o.cling.where(((c % N) + 0.5) / N * Math.PI * 2) * Math.min(1, k * 1.6); });
+  for (let n = 0; n < 16; n++) s.p = s.p.map((p, i) => { if (!held[i]) return p; const m = new Vector3(); for (const j of near[i]) m.add(s.p[j]); return p.clone().lerp(m.divideScalar(near[i].size), edge.has(i) ? 0.15 : 0.4).lerp(o.cling!.on.rest(p, o.cling!.gap), held[i] * 0.5); });
+  const seam = Array.from({ length: half }, (_, u): [number, number] => [id[NV - 1][u], id[NV - 1][NU - 1 - u]]);
   return sew(s, look, 0.005, (p, i) => {
+    if (held[i] > 0.5) return o.cling!.on.weights(p);
     if (i >= NV * NU) { const w = new Map(on.weights(p)); const h = w.get(B.head) ?? 0; if (h) { w.delete(B.head); w.set(B.chest, (w.get(B.chest) ?? 0) + h); } return w; }
     const t = Math.max(0, Math.min(1, (p.y - 1.5) / 0.1));
     return new Map([[B.head, t], [B.chest, 1 - t]]);
-  });
+  }, 14, seam);
 }
 
 /** A smooth cone from the neck over the shoulders. The hood is draped on it, and
@@ -223,6 +243,31 @@ export function collar(look: Look, roomy: (a: number) => number, low: number): P
   });
   normals(p);
   return dye(p, look);
+}
+
+/** Replace a messy patch of a front (collars, zips, layers) with one smooth face. */
+export function calm(p: Part, inside: (v: Vector3) => number, blur: number) {
+  const at = (i: number) => new Vector3(p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]), all = Array.from({ length: count(p) }, (_, i) => at(i)).map((v, i) => ({ v, i })).filter((q) => q.v.z < 0 && inside(q.v) > -blur * 2);
+  // Height of the smoothed front at a place, taking the outermost layer there.
+  const top = new Map<string, Vector3>();
+  for (const { v } of all) { const k = `${Math.round(v.x / 0.008)},${Math.round(v.y / 0.008)}`, o = top.get(k); if (!o || v.z < o.z) top.set(k, v); }
+  const pts = [...top.values()], z = (x: number, y: number) => { let s = 0, w = 0; for (const q of pts) { const d = ((q.x - x) ** 2 + (q.y - y) ** 2) / (2 * blur * blur); if (d < 6) { const g = Math.exp(-d); s += q.z * g; w += g; } } return s / w; };
+  for (const { v, i } of all) {
+    const f = Math.min(1, Math.max(0, inside(v) / 0.02)); if (!f) continue;
+    const h = z(v.x, v.y), e = 0.004, n = new Vector3(z(v.x + e, v.y) - z(v.x - e, v.y), z(v.x, v.y + e) - z(v.x, v.y - e), -2 * e).normalize(), o = new Vector3(p.nor[i * 3], p.nor[i * 3 + 1], p.nor[i * 3 + 2]).lerp(n, f).normalize();
+    p.pos[i * 3 + 2] += (h - v.z) * f; [p.nor[i * 3], p.nor[i * 3 + 1], p.nor[i * 3 + 2]] = o.toArray();
+  }
+  return p;
+}
+
+/** The inside of a garment, dark, for places where you can look in at the neck. */
+export function lining(p: Part, inside: (x: number, y: number, z: number) => boolean): Part {
+  const l = keep(p, inside);
+  l.pos = l.pos.map((x, i) => x - l.nor[i] * 0.004);
+  l.nor = l.nor.map((x) => -x);
+  for (let t = 0; t < l.idx.length; t += 3) [l.idx[t], l.idx[t + 1]] = [l.idx[t + 1], l.idx[t]];
+  l.tint = l.tint.map((x, i) => (i % 4 < 3 ? x * 0.3 : x));
+  return l;
 }
 
 /** Cut a piece out of the body's own surface and lift it off: leather that

@@ -4,7 +4,7 @@ A moody medieval assassin game that runs in the browser. Early prototype.
 
 **Play it:** https://raider3vader.github.io/hollowmarket/ (computer with a mouse and keyboard)
 
-**Alpha 0.1.4: movement.** An empty block of the market quarter to run, sneak, vault and climb around. No targets or guards yet.
+**Alpha 0.1.5: movement.** An empty block of the market quarter to run, sneak, vault and climb around. No targets or guards yet.
 
 | Action | Control |
 | --- | --- |

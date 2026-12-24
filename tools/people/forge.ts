@@ -3,7 +3,7 @@
 import { Color, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { armDir, B, J } from '../../src/character/rig';
 import { loadPeople, givePerson, havePerson, personMaterial, readPerson as openPerson } from '../../src/character/person';
-import { dye, hood, shell, Surface, collar, type Look } from './garments';
+import { calm, dye, hood, lining, shell, Surface, collar, type Look } from './garments';
 import { facetMask } from './mask';
 import { count, join, keep, readPerson, type Part } from './person';
 
@@ -52,19 +52,23 @@ async function make(_id: string) {
   }
   const gear: Part[] = [];
   gear.push(shell(lower, { ...wool, tint: '#2a2a2a' }, (v) => Math.min(v.y - 0.212, 1.0 - v.y), { off: 0.004, thick: 0.004, smooth: 60, split: 1, full: true }));
-  gear.push(shell(upper, wool, (v) => Math.min(v.y - 0.96, Math.abs(v.x) > 0.24 || v.y < 1.2 ? 0.9 - along(v) : 1), { off: 0.011, thick: 0.005, smooth: 40, split: 1, full: true }));
+  gear.push(calm(shell(upper, wool, (v) => Math.min(v.y - 0.96, Math.abs(v.x) > 0.24 || v.y < 1.2 ? 0.9 - along(v) : 1), { off: 0.011, thick: 0.005, smooth: 40, split: 1, full: true }),
+    // The shirt underneath has a zip and an open collar; the coat is plain.
+    (v) => Math.min(0.07 - Math.abs(v.x), v.y - 1.1), 0.014));
   for (const i of [0, 1]) {
     const arm = keep(upper, (_x, _y, _z, k) => share(upper, k, new Set([B.fore[i], B.hand[i], B.arm[i]])) > 0.9);
     gear.push(shell(arm, hide, (v) => Math.min(along(v) - 0.42, 0.98 - along(v)), { off: 0.0165, thick: 0.005, smooth: 14, split: 1 }));
     gear.push(shell(arm, hide, (v) => 0.045 - Math.abs(along(v) - 0.5), { off: 0.0205, thick: 0.004, smooth: 14, split: 2 }));
   }
-  // Under the hood there is only the mask and the dark.
-  const skull = keep(top.parts.head, (_x, _y, _z) => true);
-  for (let i = 0; i < count(skull); i++) { const k = i * 3, out = Math.max(0, -skull.pos[k + 2] - 0.02) / 0.1; if (skull.pos[k + 1] > 1.53) { skull.pos[k + 2] += 0.03 * Math.min(1, out); skull.pos[k] *= 0.93; } }
-  gear.push(dye(skull, { tint: '#0b0b0c', rough: 0.95, kind: 0.5 }), facetMask(), collar(wool, () => 0.97, 1.47));
-  const cowl = hood(new Surface([upper, top.parts.head, ...gear.slice(0, 2), facetMask(), collar(wool, (q) => (q > 2 && q < 6.2 ? 1 : 0.9), 0)]), wool, { deep: 0.012, tall: 0, flare: 1.4, slack: 1.025,
+  // Under the hood there is only the mask, all the way round, and its throat guard.
+  // The collar closes the space between that and the coat, below the hood.
+  gear.push(facetMask(), keep(collar({ ...wool, tint: '#161617' }, () => 0.84, 1.44), (_x, y) => y < 1.49));
+  gear.push(lining(gear[1], (x, y, z) => y > 1.22 && Math.abs(x) < 0.25 && !(z < 0 && y < 1.43 && Math.abs(x) < 0.1)));
+  const cowl = hood(new Surface([upper, top.parts.head, ...gear.slice(0, 2), facetMask(), collar(wool, (q) => { const left = Math.max(0, Math.sin(q - Math.PI)); return q < 6.2 ? 0.9 + 0.1 * Math.min(1, Math.max(0, (q - 2.3) / 0.9)) + 0.07 * left : 0.9; }, 0)]), wool, { deep: 0.012, tall: 0, flare: 1.4, slack: 1.025,
+    // On the right it lies flat on the coat, so nobody can see in under it.
+    cling: { on: new Surface([keep(upper, (x, y) => y > 1.2 && Math.abs(x) < 0.3)]), gap: 0.022, where: (q) => Math.min(1, Math.max(0, (q - 1.1) / 0.5)) * Math.min(1, Math.max(0, (2.75 - q) / 0.5)) },
     // Long over the left shoulder, where the cape hangs; only a collar on the right.
-    reach: (q) => { const left = Math.min(1, Math.max(0, (q - 2.3) / 0.7)) * Math.min(1, Math.max(0, (6.28 - q) / 0.12)); return 0.105 + 0.105 * left * left * (3 - 2 * left); } });
+    reach: (q) => { const left = Math.min(1, Math.max(0, (q - 2.3) / 0.7)) * Math.min(1, Math.max(0, (6.28 - q) / 0.12)); return 0.105 + 0.105 * left * left * (3 - 2 * left) + 0.028 * Math.max(0, Math.sin(q - Math.PI)) ** 2 + 0.035 * Math.max(0, Math.sin(q - 0.55)) ** 2 * (1 - left); } });
   return [{ name: 'top', map: 'm014_body', part: hands }, { name: 'legs', map: 'sm024_body', part: { ...boots, grip: undefined } }, { name: 'gear', map: null, part: { ...join(...gear), grip: undefined } }, { name: 'hood', map: null, part: cowl }];
 }
 

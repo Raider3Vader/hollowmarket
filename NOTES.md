@@ -62,5 +62,10 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 - Guard sight and townsfolk routes will join the debug view when they exist.
 - Not tested: Safari, Firefox, a slow laptop, 40 townsfolk on screen.
 
-## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.4)
+## Done: alpha 0.1.5, the mask covers the whole head
+- Jake saw a black face shape inside the hood: the dark head behind the mask. The mask is now closed all the way round (crown, sides, back, jaw) with a folded throat guard that bends with the head. There is no head model under it any more.
+- The coat has a dark lining at the neck, so you never look through it. The hood's shoulder cloth lies flat on the right, and the cape tucks under it on the left.
+- City layout is on pause. Jake chose "The Rings" with a big, uneven citadel, and has not picked a citadel yet. Quick pictures come from `tools/concepts/`.
+
+## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.5)
 One target with a routine, dagger takedown, dossier, hideout.
