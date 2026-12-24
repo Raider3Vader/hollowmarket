@@ -11,7 +11,7 @@ import { idle, Player, type Command } from '../src/player/player';
 import { WorldView } from '../src/render/world';
 
 // A small course: open ground, ladders, a ledge to climb, and walls to vault.
-const LANES = [-1.3, 0, 1.3];
+const LANES = [0];
 const course: MapDef = {
   ...hollowmarket, id: 'studio', extent: 330, sky: { ...hollowmarket.sky, fogDensity: 0.022 },
   houses: [
@@ -64,26 +64,23 @@ async function start() {
   }
   $('wait').remove();
 
-  let only = -1, move = MOVES[0], time = 0, spare = 0, yaw = Math.PI - 0.5, pitch = 0.1, zoom = 1, turning = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let move = MOVES[0], time = 0, spare = 0, yaw = Math.PI - 0.5, pitch = 0.1, zoom = 1, turning = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const eye = new Vector3(), goal = new Vector3();
   let cut = true;
-  const reset = () => { time = 0; cut = true; cast.forEach(({ p }, i) => p.spawn(move.at(only < 0 ? LANES[i] : 0), 0)); };
-  const shown = (i: number) => only < 0 || only === i;
+  const reset = () => { time = 0; cut = true; cast.forEach(({ p }, i) => p.spawn(move.at(LANES[i]), 0)); };
 
   const buttons = (box: HTMLElement, names: string[], pick: (i: number) => void) => {
     const all = names.map((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => choose(i); box.append(b); return b; });
     const choose = (i: number) => { all.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); pick(i); };
     return choose;
   };
-  const intro = $('note').textContent;
-  const who = buttons($('who'), ['All three', ...MODELS.map((m) => m.name)], (i) => { only = i - 1; $('note').textContent = only < 0 ? intro : MODELS[only].note; reset(); });
   const what = buttons($('what'), MOVES.map((m) => m.name), (i) => {
     move = MOVES[i];
     // Climbing is seen from behind, everything else from the front.
     yaw = ['ladder', 'ledge'].includes(move.id) ? 0.75 : move.id === 'stand' ? Math.PI - 0.45 : Math.PI - 1.0;
     reset();
   });
-  who(0); what(0);
+  what(0);
 
   const touch = new Map<number, [number, number]>();
   canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); touch.set(e.pointerId, [e.clientX, e.clientY]); turning = false; };
@@ -104,15 +101,13 @@ async function start() {
     while (spare >= 1 / 60) {
       spare -= 1 / 60;
       time += 1 / 60;
-      cast.forEach(({ p }, i) => { if (shown(i)) p.tick(1 / 60, { ...idle(0), ...move.plan(time, p) }); });
-      const lead = cast.find((_, i) => shown(i))!.p;
+      cast.forEach(({ p }) => { p.tick(1 / 60, { ...idle(0), ...move.plan(time, p) }); });
+      const lead = cast[0].p;
       if (move.again(lead, time)) reset();
     }
     goal.set(0, 0, 0);
     let n = 0;
-    cast.forEach(({ c, p, feet }, i) => {
-      c.group.visible = shown(i);
-      if (!shown(i)) return;
+    cast.forEach(({ c, p, feet }) => {
       feet.lerpVectors(p.prev, p.pos, spare * 60);
       c.update(dt, motionOf(p, feet, p.heading, spare), env, 1);
       goal.add(feet); n++;
@@ -122,8 +117,8 @@ async function start() {
     eye.x = goal.x; eye.z = goal.z;
     eye.y += (goal.y - eye.y) * (1 - Math.exp(-7 * dt));
     if (turning && move.id === 'stand') yaw += dt * 0.12;
-    const wide = only < 0 ? 4.4 : 1.9, tan = Math.tan((camera.fov * Math.PI) / 360);
-    const dist = Math.max(2.75 / 2 / tan, (wide * (only < 0 ? Math.max(0.75, Math.abs(Math.cos(yaw))) : 1)) / 2 / tan / camera.aspect) * zoom;
+    const wide = 1.9, tan = Math.tan((camera.fov * Math.PI) / 360);
+    const dist = Math.max(2.75 / 2 / tan, wide / 2 / tan / camera.aspect) * zoom;
     camera.position.set(eye.x + Math.sin(yaw) * Math.cos(pitch) * dist, Math.max(0.15, eye.y + Math.sin(pitch) * dist), eye.z + Math.cos(yaw) * Math.cos(pitch) * dist);
     camera.lookAt(eye.x, eye.y - 0.06, eye.z);
     world.follow(eye, camera.position);
@@ -136,8 +131,8 @@ async function start() {
   renderer.setAnimationLoop(frame);
   Object.assign(window, { studio: {
     /** For testing: run to an exact moment and draw it. */
-    shot: (w: number, m: string, t: number, y?: number, pt = 0.1, z = 1) => {
-      renderer.setAnimationLoop(null); turning = false; who(w + 1); what(MOVES.findIndex((q) => q.id === m)); if (y !== undefined) yaw = y; pitch = pt; zoom = z; spare = 0;
+    shot: (_w: number, m: string, t: number, y?: number, pt = 0.1, z = 1) => {
+      renderer.setAnimationLoop(null); turning = false; what(MOVES.findIndex((q) => q.id === m)); if (y !== undefined) yaw = y; pitch = pt; zoom = z; spare = 0;
       for (let i = 0; i < t * 60; i++) step(1 / 60);
       renderer.render(world.scene, camera);
     },

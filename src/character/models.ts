@@ -13,25 +13,34 @@ export interface Panel {
   over?: number;
   /** Extra room for bulky clothes underneath. */
   gap?: number;
+  /** How deep the soft pleats are, 1 by default. */
+  pleat?: number;
+  /** How strongly it resists bending, 1 by default. */
+  stiff?: number;
+  /** The left arm hangs inside it. */
+  sleeve?: boolean;
+  /** Pairs of white bars just above the hem, at these places along it. */
+  bars?: number[];
   color: string;
 }
 /** Bodies and clothes are made by tools/people; the moving cape is added here. */
 export interface Model { id: string; name: string; note: string; panels: Panel[] }
 
-/** Top edge of a cape: an arc round the back of the shoulders. */
-const yoke = (from: number, to: number, r = 0.235, y = 1.405, deep = 0.135) => (u: number): V3 => {
-  const a = from + (to - from) * u;
-  return [Math.sin(a) * r, y - 0.035 * Math.abs(Math.sin(a)) ** 3, 0.02 + Math.cos(a) * deep];
-};
+/** A point on an oval round the body: 0 is the back, minus is the left, PI the front. */
+const oval = (a: number, wide: number, deep: number, y: number, z = 0.01): V3 => [Math.sin(a) * wide, y, z + Math.cos(a) * deep];
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export const MODELS: Model[] = [
-  { id: 'vesper', name: 'Vesper', note: 'Long cape, deep hood and a face wrap. The closest match to your handoff.',
-    panels: [{ bone: 'chest', cols: 15, rows: 15, top: yoke(-1.25, 1.25, 0.21), gap: 0.01, length: () => 1.08, flare: 1.5, color: '#2c2e35' }] },
-  { id: 'rook', name: 'Rook', note: 'Bare face, leather vest with crossed straps, one armoured shoulder and a short cape. Quick and light.',
-    panels: [{ bone: 'chest', cols: 12, rows: 9, top: yoke(-1.15, 1.15, 0.232, 1.425, 0.158), gap: 0.022, length: () => 0.62, flare: 1.4, color: '#33353b' }] },
-  { id: 'shade', name: 'Shade', note: 'Only the eyes show. Long split leather coat with no cape, so you see every step and climb.',
-    panels: [-1, 1].map((s): Panel => ({
-      bone: 'hips', cols: 9, rows: 11, flare: 1.35, gap: 0.022, color: '#352d2a', length: () => 0.7,
-      top: (u) => { const a = s * (0.04 + (s > 0 ? u : 1 - u) * 2.45); return [Math.sin(a) * 0.205, 1.008, 0.005 + Math.cos(a) * 0.178]; },
-    })) },
+  { id: 'vesper', name: 'Vesper', note: 'Folded black mask, plain long coat, and a one-sided cape cut on the slant.',
+    panels: [
+      // The cape runs from the breastbone round the left shoulder to the right shoulder blade.
+      // It is cut to a point at each end and rides high on the left.
+      { bone: 'chest', cols: 23, rows: 14, flare: 1.42, gap: 0.03, pleat: 0.25, stiff: 3, sleeve: true, bars: [0.31, 0.62], color: '#333232',
+        top: (u) => { const a = mix(-3.05, 1.2, u), s = Math.abs(Math.sin(a)); return oval(a, 0.238, 0.158, 1.42 - 0.04 * s ** 3, 0.012); },
+        length: (u) => (u < 0.45 ? mix(1.1, 0.78, u / 0.45) : mix(0.78, 1.08, (u - 0.45) / 0.55)) },
+      ...[-1, 1].map((s): Panel => ({
+        bone: 'hips', cols: 11, rows: 10, flare: 1.22, gap: -0.02, pleat: 0.2, stiff: 1.2, color: '#333232', length: () => 0.56,
+        top: (u) => oval(s * mix(0.03, 3.22, s > 0 ? u : 1 - u), 0.19, 0.152, 1.015),
+      })),
+    ] },
 ];

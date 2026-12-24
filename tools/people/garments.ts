@@ -151,7 +151,7 @@ const mesh = (s: Sheet, id: (r: number, c: number) => number, rows: number, cols
   }
 };
 
-export interface HoodShape { deep: number; tall: number; reach: number; flare: number }
+export interface HoodShape { deep: number; tall: number; /** How far it covers the shoulders: a (0 front, going right) to metres. */ reach: (a: number) => number; flare: number; slack: number }
 /** A medieval hood: a folded rectangle sewn to a round shoulder cape. */
 export function hood(on: Surface, look: Look, o: HoodShape): Part {
   const s = new Sheet(), NV = 34, NU = 75, half = (NU - 1) / 2, id: number[][] = [], worn: Vector3[] = [];
@@ -172,7 +172,7 @@ export function hood(on: Surface, look: Look, o: HoodShape): Part {
       worn.push(p.clone()); id[v].push(s.add(p, (u / (NU - 1)) * 0.83, t * 0.36));
     }
   }
-  const slack = 1.07, L2 = (i: number, j: number, give = 1) => s.link(i, j, worn[i].distanceTo(worn[j]) * slack, give);
+  const L2 = (i: number, j: number, give = 1) => s.link(i, j, worn[i].distanceTo(worn[j]) * o.slack, give);
   for (let v = 0; v < NV; v++) for (let u = 0; u < NU; u++) {
     const i = id[v][u];
     if (u + 1 < NU) L2(i, id[v][u + 1]); if (v + 1 < NV) L2(i, id[v + 1][u]);
@@ -185,17 +185,16 @@ export function hood(on: Surface, look: Look, o: HoodShape): Part {
   const ring: number[] = [];
   for (let v = 0; v < NV; v++) ring.push(id[v][NU - 1]);
   for (let v = NV - 1; v >= 0; v--) ring.push(id[v][0]);
-  const N = ring.length, K = Math.round(o.reach / 0.0125), rows = [ring], c0 = 0.62, c1 = o.flare;
+  const N = ring.length, far = Array.from({ length: N }, (_, c) => o.reach(((c + 0.5) / N) * Math.PI * 2)), K = Math.round(Math.max(...far) / 0.0125), rows = [ring], c0 = 0.62, c1 = o.flare;
   for (let k = 1; k <= K; k++) {
     rows.push([]);
     for (let c = 0; c < N; c++) {
-      const a = ((c + 0.5) / N) * Math.PI * 2, r = 0.12 + (k / K) * o.reach * 0.93;
-      rows[k].push(s.add(new Vector3(Math.sin(a) * r * 1.15, 1.535 - k * 0.001, -Math.cos(a) * r), (c / N) * 1.2, 1 + (k / K) * o.reach));
+      const a = ((c + 0.5) / N) * Math.PI * 2, r = 0.12 + (k / K) * far[c] * 0.93;
+      rows[k].push(s.add(new Vector3(Math.sin(a) * r * 1.15, 1.535 - k * 0.001, -Math.cos(a) * r), (c / N) * 1.2, 1 + (k / K) * far[c]));
     }
   }
-  const dk = o.reach / K;
   for (let k = 0; k <= K; k++) for (let c = 0; c < N; c++) {
-    const wide = (c0 + (c1 - c0) * Math.min(1, (k / K) * 1.05)) / N, n = rows[k][(c + 1) % N], i = rows[k][c];
+    const dk = far[c] / K, wide = (c0 + (c1 - c0) * Math.min(1, ((k / K) * far[c]) / 0.2)) / N, n = rows[k][(c + 1) % N], i = rows[k][c];
     s.link(i, n, k ? wide : c === N - 1 ? 0.012 : wide, k ? 1 : 0.5);
     s.link(i, rows[k][(c + 3) % N], wide * 3, k ? 0.12 : 0.02);
     if (k < K) { s.link(i, rows[k + 1][c], dk); s.link(i, rows[k + 1][(c + 1) % N], Math.hypot(dk, wide), 0.25); s.link(n, rows[k + 1][c], Math.hypot(dk, wide), 0.25); }
@@ -211,46 +210,24 @@ export function hood(on: Surface, look: Look, o: HoodShape): Part {
   });
 }
 
-/** Stands in for the top of the moving cape, so the shoulder cape lies over it. */
-export function yoke(): Part {
-  const p = newPart(), A = 40, K = 14;
-  for (let k = 0; k <= K; k++) for (let a = 0; a <= A; a++) {
-    const t = -1.35 + (a / A) * 2.7, y = 1.435 - (k / K) * 0.3, r = Math.min(1, 0.8 + k * 0.05), n = new Vector3(Math.sin(t), 0.1, Math.cos(t) * 1.3).normalize();
-    p.pos.push(Math.sin(t) * 0.235 * r, y - 0.035 * Math.abs(Math.sin(t)) ** 3, 0.02 + Math.cos(t) * 0.172 * r); p.nor.push(n.x, n.y, n.z); p.uv.push(0, 0); setW(p, new Map([[B.chest, 1]])); p.tint.push(1, 1, 1, 1); p.surf.push(1, 0, 0, 1);
-    if (k < K && a < A) { const i = k * (A + 1) + a; p.idx.push(i, i + A + 1, i + 1, i + 1, i + A + 1, i + A + 2); }
-  }
-  return p;
-}
-
-/** The skirt of a tunic, hanging from under the belt. */
-export function skirt(on: Surface, look: Look, o: { top: number; long: number; flare: number; split: boolean }): Part {
-  const s = new Sheet(), N = 96, K = Math.round(o.long / 0.014), id: number[][] = [], top: Vector3[] = [];
-  for (let c = 0; c < N; c++) {
-    const a = ((c + 0.5) / N) * Math.PI * 2, p = new Vector3(Math.sin(a) * 0.24, o.top, -Math.cos(a) * 0.2);
-    for (let k = 0; k < 60; k++) { const q = p.clone(); q.x *= 0.99; q.z *= 0.99; if (on.push(q.clone(), 0.012)) break; p.copy(q); }
-    top.push(p);
-  }
-  let round = 0;
-  for (let c = 0; c < N; c++) round += top[c].distanceTo(top[(c + 1) % N]);
-  for (let k = 0; k <= K; k++) { id.push([]); for (let c = 0; c < N; c++) { const g = 1 + (k / K) * 0.22, w = 1 + (Math.sin((c / N) * Math.PI * 2 * 11 + 1) * 0.05 + Math.sin((c / N) * Math.PI * 2 * 17) * 0.03) * (k / K); id[k].push(s.add(new Vector3(top[c].x * g * w, o.top - (k / K) * o.long * 0.96, top[c].z * g * w), (c / N) * 1.3, (k / K) * o.long, k > 0)); } }
-  const dk = o.long / K, end = o.split ? N - 1 : N;
-  for (let k = 0; k <= K; k++) for (let c = 0; c < N; c++) {
-    const wide = (round / N) * (1 + (k / K) * (o.flare - 1)), i = id[k][c];
-    if (c < end) { s.link(i, id[k][(c + 1) % N], wide); if (k < K) { s.link(i, id[k + 1][(c + 1) % N], Math.hypot(dk, wide), 0.25); s.link(id[k][(c + 1) % N], id[k + 1][c], Math.hypot(dk, wide), 0.25); } }
-    if (c + 3 < N || !o.split) s.link(i, id[k][(c + 3) % N], wide * 3, 0.12);
-    if (k < K) s.link(i, id[k + 1][c], dk); if (k + 3 <= K) s.link(i, id[k + 3][c], dk * 3, 0.2);
-  }
-  mesh(s, (r, c) => id[r][c], K + 1, N, !o.split);
-  s.settle(on, 300, 0.012);
-  return sew(s, look, 0.004, (p) => {
-    const t = Math.max(0, Math.min(0.92, (0.99 - p.y) / 0.16)), q = Math.max(0, Math.min(1, (p.x + 0.085) / 0.17)), r = q * q * (3 - 2 * q);
-    return new Map([[B.hips, 1 - t], [B.thigh[1], t * r], [B.thigh[0], t * (1 - r)]]);
-  }, 6);
+/** A smooth cone from the neck over the shoulders. The hood is draped on it, and
+ *  its top fills the gap at the throat. `roomy` leaves space for the cape beneath. */
+export function collar(look: Look, roomy: (a: number) => number, low: number): Part {
+  const p = newPart(), A = 72, rows = [[1.55, 0.074, 0.072], [1.515, 0.082, 0.08], [1.48, 0.112, 0.1], [1.45, 0.16, 0.13], [1.425, 0.2, 0.152], [1.38, 0.228, 0.166], [1.3, 0.24, 0.174], [1.15, 0.24, 0.174]].filter((r) => r[0] >= low);
+  rows.forEach(([y, wide, deep], k) => {
+    for (let c = 0; c < A; c++) {
+      const a = (c / A) * Math.PI * 2, r = 1 + (roomy(a) - 1) * Math.min(1, k / 4);
+      p.pos.push(Math.sin(a) * wide * r, y, 0.012 - Math.cos(a) * deep * r); p.uv.push(0, 0); setW(p, new Map([[B.chest, 1]])); p.tint.push(1, 1, 1, 1); p.surf.push(1, 0, 0, 1);
+      if (k + 1 < rows.length) { const i = k * A + c, j = k * A + ((c + 1) % A); p.idx.push(i, j, i + A, j, j + A, i + A); }
+    }
+  });
+  normals(p);
+  return dye(p, look);
 }
 
 /** Cut a piece out of the body's own surface and lift it off: leather that
  *  fits exactly. `inside` is positive where the piece should be. */
-export function shell(p: Part, look: Look, inside: (v: Vector3) => number, o: { off: number; thick?: number; smooth?: number; split?: number; on?: Surface }): Part {
+export function shell(p: Part, look: Look, inside: (v: Vector3) => number, o: { off: number; thick?: number; smooth?: number; split?: number; on?: Surface; /** Smooth without getting thinner. */ full?: boolean }): Part {
   // Join points that sit together, ignoring seams in the photo.
   type P = { v: Vector3; w: W; s: number };
   const pts: P[] = [], at = new Map<string, number>(), put = (q: P) => { const k = [q.v.x, q.v.y, q.v.z].map((x) => Math.round(x * 5000)).join(); let i = at.get(k); if (i === undefined) { i = pts.length; pts.push(q); at.set(k, i); } return i; };
@@ -276,7 +253,7 @@ export function shell(p: Part, look: Look, inside: (v: Vector3) => number, o: { 
   for (let t = 0; t < tris.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { near[tris[t + a]].add(tris[t + b]); near[tris[t + b]].add(tris[t + a]); }
   for (const [a, b] of edge) { near[a] = new Set(); near[b] = new Set(); }
   for (const [a, b] of edge) { near[a].add(b); near[b].add(a); }
-  for (let k = 0; k < (o.smooth ?? 4); k++) { const next = pts.map((q, i) => { const m = new Vector3(); if (!near[i].size) return q.v; for (const j of near[i]) m.add(pts[j].v); return q.v.clone().lerp(m.divideScalar(near[i].size), held.has(i) ? 0.4 : 0.55); }); next.forEach((v, i) => { pts[i].v = v; }); }
+  for (let k = 0; k < (o.smooth ?? 4); k++) { const next = pts.map((q, i) => { const m = new Vector3(); if (!near[i].size) return q.v; for (const j of near[i]) m.add(pts[j].v); return q.v.clone().lerp(m.divideScalar(near[i].size), (o.full && k % 2 ? -1.05 : 1) * (held.has(i) ? 0.4 : 0.55)); }); next.forEach((v, i) => { pts[i].v = v; }); }
   if (o.on) for (let k = 0; k < 3; k++) for (const q of pts) o.on.push(q.v, 0.002);
   const f = newPart(); f.pos = pts.flatMap((q) => [q.v.x, q.v.y, q.v.z]); f.idx = tris; normals(f);
   const out = newPart(), n = pts.length, th = o.thick ?? 0.005;
@@ -286,16 +263,4 @@ export function shell(p: Part, look: Look, inside: (v: Vector3) => number, o: { 
   out.idx.push(...tris);
   hem(out, edge, n);
   return dye(out, look);
-}
-
-/** A small forged frame or stud, for buckles. */
-export function buckle(at: Vector3, w: number, h: number, bone: number): Part {
-  const p = newPart(), bar = (x: number, y: number, a: number, b: number) => {
-    const o = count(p), d = 0.0035;
-    for (const [i, j, k] of [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]) { p.pos.push(at.x + x + i * a, at.y + y + j * b, at.z + k * d); p.uv.push(0, 0); setW(p, new Map([[bone, 1]])); p.tint.push(1, 1, 1, 1); p.surf.push(1, 0, 0, 1); }
-    for (const q of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]]) p.idx.push(o + q[0], o + q[1], o + q[2], o + q[0], o + q[2], o + q[3]);
-  };
-  bar(0, h, w + 0.003, 0.003); bar(0, -h, w + 0.003, 0.003); bar(-w, 0, 0.003, h); bar(w, 0, 0.003, h); bar(w * 0.2, 0, w * 0.8, 0.0022);
-  normals(p);
-  return dye(p, { tint: '#8a8578', rough: 0.38, metal: 0.9, kind: 0 });
 }

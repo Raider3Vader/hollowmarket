@@ -3,13 +3,13 @@
 import { Color, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { armDir, B, J } from '../../src/character/rig';
 import { loadPeople, givePerson, havePerson, personMaterial, readPerson as openPerson } from '../../src/character/person';
-import { buckle, dye, hood, shell, skirt, Surface, yoke, type Look } from './garments';
+import { dye, hood, shell, Surface, collar, type Look } from './garments';
+import { facetMask } from './mask';
 import { count, join, keep, readPerson, type Part } from './person';
 
 const V = (a: number[]) => new Vector3(...(a as [number, number, number]));
 type Source = Awaited<ReturnType<typeof readPerson>>;
 const HANDS = new Set<number>([B.hand[0], B.hand[1]]), ARMS = new Set<number>([...B.arm, ...B.fore, ...B.hand]), LEGS = new Set<number>([...B.thigh, ...B.shin, ...B.foot]);
-const main = (p: Part, i: number) => { let b = 0; for (let c = 1; c < 4; c++) if (p.weights[i * 4 + c] > p.weights[i * 4 + b]) b = c; return p.bones[i * 4 + b]; };
 const share = (p: Part, i: number, set: Set<number>) => { let s = 0; for (let c = 0; c < 4; c++) if (set.has(p.bones[i * 4 + c])) s += p.weights[i * 4 + c]; return s; };
 
 /** Average brightness of a photo under some of a part's points. */
@@ -24,74 +24,48 @@ async function brightness(file: string) {
   };
 }
 
-interface Design {
-  id: string;
-  face: string; top: string; legs: string;
-  cloth: Look; trousers: Look; gloves: Look; boots: Look; leather: Look; hood: Look; skirt: Look; mask?: Look;
-  hoodShape: { deep: number; tall: number; reach: number; flare: number };
-  skirtShape: { top: number; long: number; flare: number; split: boolean };
-  caped?: boolean; vest?: Look; bracers?: number; shoulder?: boolean; straps?: number[][];
-}
-const wool = (tint: string, keep = 1): Look => ({ tint, rough: 0.96, kind: 0.5, keep }), hide = (tint: string, rough = 0.55, keep = 1): Look => ({ tint, rough, kind: 1, keep });
-const DESIGNS: Design[] = [
-  { id: 'vesper', caped: true, face: 'Male_Adult_08', top: 'Male_Adult_08', legs: 'Military_Male_02', cloth: wool('#2c2e34'), trousers: wool('#26282e', 0.25), gloves: hide('#1d1a19'), boots: hide('#241f1d', 0.5), leather: hide('#3a2d26'), hood: wool('#2e3138'), skirt: wool('#2c2e34'), mask: wool('#212227'),
-    hoodShape: { deep: 0.03, tall: 0.01, reach: 0.25, flare: 1.75 }, skirtShape: { top: 1.014, long: 0.25, flare: 1.32, split: true }, bracers: 0.25, straps: [[0.75, 1, 0, 1.24]] },
-  { id: 'rook', caped: true, face: 'Female_Adult_01', top: 'Female_Adult_01', legs: 'Military_Male_02', cloth: wool('#333438'), trousers: wool('#28292e', 0.25), gloves: hide('#241e1c'), boots: hide('#241f1d', 0.5), leather: hide('#4a382d'), hood: wool('#34373c'), skirt: wool('#323338'), vest: hide('#2f2724', 0.5),
-    hoodShape: { deep: 0.0, tall: -0.03, reach: 0.17, flare: 1.4 }, skirtShape: { top: 1.014, long: 0.25, flare: 1.32, split: true }, bracers: 0.05, shoulder: true, straps: [[0.62, 1, 0, 1.26], [-0.62, 1, 0, 1.26]] },
-  { id: 'shade', face: 'Military_Male_02', top: 'Male_Adult_08', legs: 'Military_Male_02', cloth: wool('#26272b'), trousers: wool('#222327', 0.25), gloves: hide('#1a1817'), boots: hide('#241f1d', 0.5), leather: hide('#30271f'), hood: wool('#25272c'), skirt: hide('#262220', 0.62), vest: hide('#26211f', 0.58), mask: wool('#1c1d21'),
-    hoodShape: { deep: 0.05, tall: 0.02, reach: 0.21, flare: 1.55 }, skirtShape: { top: 1.014, long: 0.13, flare: 1.1, split: true }, bracers: 0.45 },
-];
-const HAIR_LINE: Record<string, (x: number, y: number, z: number) => boolean> = { Military_Male_02: (_, y, z) => y < 1.7 && !(y > 1.69 && z < -0.1), Female_Adult_01: (_, y, z) => !(z > 0.075 && y < 1.66) };
-export const CODE: Record<string, string> = { Male_Adult_08: 'm014', Female_Adult_01: 'f001', Military_Male_02: 'sm024' };
-
 const loaded = new Map<string, Promise<Source>>();
 const source = (n: string) => loaded.get(n) ?? loaded.set(n, readPerson(`/raw/${n}.fbx`)).get(n)!;
 
-async function make(d: Design) {
-  const [face, top, legs] = await Promise.all([source(d.face), source(d.top), source(d.legs)]);
-  const lumT = await brightness(`/raw/${CODE[d.top]}_body_color.jpg`), lumL = await brightness(`/raw/${CODE[d.legs]}_body_color.jpg`);
-  // Upper body from one scan, legs and boots from another; the belt hides the join.
-  const upper = keep(top.parts.body, (x, y, _z, i) => share(top.parts.body, i, LEGS) < 0.6 && y > 0.9 && !(d.top === 'Male_Adult_08' && y > 1.452 && Math.abs(x) < 0.11));
+const wool: Look = { tint: '#333232', rough: 0.95, kind: 0.5 }, hide: Look = { tint: '#29292b', rough: 0.55, kind: 1 };
+const TOP = 'Male_Adult_08', LEGS_ = 'Military_Male_02';
+
+/** Vesper: plain black planes, one white line. */
+async function make(_id: string) {
+  const [top, legs] = await Promise.all([source(TOP), source(LEGS_)]);
+  const lumT = await brightness(`/raw/m014_body_color.jpg`), lumL = await brightness(`/raw/sm024_body_color.jpg`);
+  const upper = keep(top.parts.body, (x, y, _z, i) => share(top.parts.body, i, LEGS) < 0.6 && (y > 0.9 || share(top.parts.body, i, HANDS) > 0.5) && !(y > 1.47 && Math.abs(x) < 0.085));
   const lower = keep(legs.parts.body, (_x, y, _z, i) => share(legs.parts.body, i, ARMS) < 0.3 && y < 1.03 && (share(legs.parts.body, i, LEGS) > 0.05 || y < 0.99));
-  // The boots and trousers are a man's; take them in for a slighter person.
-  if (d.face === 'Female_Adult_01') for (let i = 0; i < count(lower); i++) { const y = lower.pos[i * 3 + 1], x = lower.pos[i * 3], c = y > 0.88 ? 0 : Math.sign(x) * 0.095, k = y < 0.12 ? 0.95 : 0.89; lower.pos[i * 3] = c + (x - c) * k; lower.pos[i * 3 + 2] *= k; }
-  const isHand = (i: number) => share(upper, i, HANDS) > 0.35, fore = (i: number) => /^(5|8)$/.test(String(main(upper, i)));
-  const skinArm = d.top !== 'Military_Male_02';
-  dye(upper, d.cloth, lumT(upper, (i) => !isHand(i) && !(skinArm && fore(i))));
-  if (skinArm) dye(upper, d.cloth, lumT(upper, fore), fore);
-  dye(upper, d.gloves, lumT(upper, isHand), isHand);
-  const shoe = (i: number) => lower.pos[i * 3 + 1] < 0.245 && share(lower, i, new Set([...B.foot, ...B.shin])) > 0.9;
-  dye(lower, d.trousers, lumL(lower, (i) => !shoe(i))); dye(lower, d.boots, lumL(lower, shoe), shoe);
-  const head = keep(face.parts.head, HAIR_LINE[d.face] ?? (() => true));
-  for (let i = 0; i < count(head); i++) head.surf.splice(i * 4, 4, 0.58, 0, 0, 1);
-  // The soldier's cap is swapped for a dark head wrap, shaped on another head.
-  const wrap = d.face === 'Military_Male_02' ? shell((await source('Male_Adult_08')).parts.head, wool('#1c1d21'), (v) => v.y - 1.69 - Math.max(0, v.z) * 0.1, { off: 0.011, thick: 0.006, smooth: 8, split: 1 }) : null;
+  const e = [0, 1].map((i) => V(J.elbow[i])), a = [0, 1].map((i) => V(armDir(i)));
+  /** Along the forearm: 0 at the elbow, 1 at the wrist. */
+  const along = (v: Vector3) => { const i = v.x < 0 ? 0 : 1; return v.clone().sub(e[i]).dot(a[i]) / 0.278; };
 
-  const body = new Surface([upper]), gear: Part[] = wrap ? [wrap] : [], worn = () => new Surface([upper, ...gear]);
-  if (d.mask) gear.push(shell(head, d.mask, (v) => Math.min(1.65 + Math.max(0, v.z + 0.06) * 0.25 - v.y, v.y - 1.45), { off: 0.0065, thick: 0.004, smooth: 9, split: 1 }));
-  const trunk = keep(upper, (_x, _y, _z, i) => share(upper, i, ARMS) < 0.35);
-  if (d.vest) gear.push(shell(trunk, d.vest, (v) => Math.min(v.y - 1.0, 1.44 - v.y - Math.max(0, 0.09 - Math.abs(v.x)) * 0.6, 0.175 - Math.abs(v.x)), { off: 0.014, thick: 0.007, on: body, smooth: 16, split: 1 }));
-  const lift = d.vest ? 0.012 : 0;
-  for (const [x, y, z, k] of d.straps ?? []) { const n = new Vector3(x, y, z), l = n.length(); gear.push(shell(trunk, d.leather, (v) => 0.017 - Math.abs(v.dot(n) - k) / l, { off: 0.014 + lift, thick: 0.005, on: worn(), smooth: 10, split: 2 })); }
-  for (const i of [0, 1]) {
-    const e = V(J.elbow[i]), a = V(armDir(i)), along = (v: Vector3) => v.clone().sub(e).dot(a) / 0.278, arm = keep(upper, (_x, _y, _z, k) => share(upper, k, new Set([B.fore[i], B.hand[i], B.arm[i]])) > 0.9);
-    if (d.bracers !== undefined) {
-      gear.push(shell(arm, d.leather, (v) => Math.min(along(v) - d.bracers!, 0.93 - along(v)), { off: 0.0085, thick: 0.005, on: body, smooth: 7, split: 2 }));
-      for (const t of [d.bracers + 0.12, 0.8]) gear.push(shell(arm, { ...d.leather, tint: '#1d1816' }, (v) => 0.03 - Math.abs(along(v) - t), { off: 0.0125, thick: 0.004, on: body, smooth: 9, split: 2 }));
-    }
-    if (d.shoulder && i) { const s = V(J.shoulder[i]), t = (v: Vector3) => v.clone().sub(s).dot(a) / 0.278; for (const [lo, hi, o] of [[0.38, 0.72, 0.015], [0.12, 0.46, 0.021]]) gear.push(shell(keep(upper, (_x, _y, _z, k) => share(upper, k, new Set([B.arm[i], B.fore[i], B.chest])) > 0.9), d.leather, (v) => Math.min(t(v) - lo, hi - t(v)), { off: o, thick: 0.006, on: worn(), smooth: 10, split: 2 })); }
+  // Hands and boots keep their photographs, dyed black. Everything else is plain cloth.
+  const hands = keep(upper, (x, y, z, i) => share(upper, i, HANDS) > 0.02 && along(new Vector3(x, y, z)) > 0.8);
+  dye(hands, hide, lumT(hands, () => true));
+  const boots = keep(lower, (_x, y, _z, i) => y < 0.24 && share(lower, i, new Set([...B.foot, ...B.shin])) > 0.9);
+  dye(boots, { ...hide, tint: '#262627' }, lumL(boots, () => true));
+  // Take the trousers in, so the coat hangs clear of them.
+  for (let i = 0; i < count(lower); i++) {
+    const x = lower.pos[i * 3], y = lower.pos[i * 3 + 1], up = Math.min(1, Math.max(0, (y - 0.84) / 0.1)), slim = 1 - 0.21 * Math.min(1, Math.max(0, (y - 0.24) / 0.12)), c = Math.sign(x) * 0.095 * (1 - up);
+    lower.pos[i * 3] = c + (x - c) * slim; lower.pos[i * 3 + 2] *= slim;
   }
-  gear.push(skirt(new Surface([upper, lower, ...gear]), d.skirt, d.skirtShape));
-  gear.push(shell(trunk, d.leather, (v) => 0.024 - Math.abs(v.y - 1.03), { off: 0.02 + lift, thick: 0.007, on: worn(), smooth: 5, split: 2 }));
-  const cowl = hood(new Surface([upper, head, ...gear, ...(d.caped ? [yoke()] : [])]), d.hood, d.hoodShape);
-  // The belt buckle sits on whatever is at the front.
-  let front = 0; for (const g of gear) for (let i = 0; i < g.pos.length; i += 3) if (Math.abs(g.pos[i]) < 0.02 && Math.abs(g.pos[i + 1] - 1.03) < 0.02) front = Math.min(front, g.pos[i + 2]);
-  gear.push(buckle(new Vector3(0, 1.03, front - 0.003), 0.024, 0.026, B.spine));
-
-  // Pull the body in a little wherever clothes cover it, so it never shows through.
-  const over = new Surface([...gear, cowl]), tuck = (p: Part, by: number, only: (i: number) => boolean) => { for (let i = 0; i < count(p); i++) if (only(i)) { const v = new Vector3(p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]), n = new Vector3(p.nor[i * 3], p.nor[i * 3 + 1], p.nor[i * 3 + 2]), q = v.clone().addScaledVector(n, 0.015), hit = over.near(q, 0.02); if (hit) { v.addScaledVector(n, -by); [p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]] = [v.x, v.y, v.z]; } } };
-  tuck(upper, 0.008, (i) => !isHand(i)); tuck(upper, 0.016, (i) => upper.pos[i * 3 + 1] > 1.4 && Math.abs(upper.pos[i * 3]) < 0.13); tuck(lower, 0.008, (i) => lower.pos[i * 3 + 1] > 0.6); tuck(head, 0.004, (i) => head.pos[i * 3 + 1] < 1.64);
-  return [{ name: 'top', map: `${CODE[d.top]}_body`, part: upper }, { name: 'legs', map: `${CODE[d.legs]}_body`, part: { ...lower, grip: undefined } }, { name: 'head', map: `${CODE[d.face]}_head`, part: { ...head, grip: undefined } }, { name: 'gear', map: null, part: { ...join(...gear), grip: undefined } }, { name: 'hood', map: null, part: cowl }];
+  const gear: Part[] = [];
+  gear.push(shell(lower, { ...wool, tint: '#2a2a2a' }, (v) => Math.min(v.y - 0.212, 1.0 - v.y), { off: 0.004, thick: 0.004, smooth: 60, split: 1, full: true }));
+  gear.push(shell(upper, wool, (v) => Math.min(v.y - 0.96, Math.abs(v.x) > 0.24 || v.y < 1.2 ? 0.9 - along(v) : 1), { off: 0.011, thick: 0.005, smooth: 40, split: 1, full: true }));
+  for (const i of [0, 1]) {
+    const arm = keep(upper, (_x, _y, _z, k) => share(upper, k, new Set([B.fore[i], B.hand[i], B.arm[i]])) > 0.9);
+    gear.push(shell(arm, hide, (v) => Math.min(along(v) - 0.42, 0.98 - along(v)), { off: 0.0165, thick: 0.005, smooth: 14, split: 1 }));
+    gear.push(shell(arm, hide, (v) => 0.045 - Math.abs(along(v) - 0.5), { off: 0.0205, thick: 0.004, smooth: 14, split: 2 }));
+  }
+  // Under the hood there is only the mask and the dark.
+  const skull = keep(top.parts.head, (_x, _y, _z) => true);
+  for (let i = 0; i < count(skull); i++) { const k = i * 3, out = Math.max(0, -skull.pos[k + 2] - 0.02) / 0.1; if (skull.pos[k + 1] > 1.53) { skull.pos[k + 2] += 0.03 * Math.min(1, out); skull.pos[k] *= 0.93; } }
+  gear.push(dye(skull, { tint: '#0b0b0c', rough: 0.95, kind: 0.5 }), facetMask(), collar(wool, () => 0.97, 1.47));
+  const cowl = hood(new Surface([upper, top.parts.head, ...gear.slice(0, 2), facetMask(), collar(wool, (q) => (q > 2 && q < 6.2 ? 1 : 0.9), 0)]), wool, { deep: 0.012, tall: 0, flare: 1.4, slack: 1.025,
+    // Long over the left shoulder, where the cape hangs; only a collar on the right.
+    reach: (q) => { const left = Math.min(1, Math.max(0, (q - 2.3) / 0.7)) * Math.min(1, Math.max(0, (6.28 - q) / 0.12)); return 0.105 + 0.105 * left * left * (3 - 2 * left); } });
+  return [{ name: 'top', map: 'm014_body', part: hands }, { name: 'legs', map: 'sm024_body', part: { ...boots, grip: undefined } }, { name: 'gear', map: null, part: { ...join(...gear), grip: undefined } }, { name: 'hood', map: null, part: cowl }];
 }
 
 function pack(parts: Awaited<ReturnType<typeof make>>) {
@@ -112,9 +86,9 @@ function pack(parts: Awaited<ReturnType<typeof make>>) {
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(innerWidth, innerHeight); document.body.style.margin = '0'; document.body.append(renderer.domElement);
 Object.assign(window, { forge: {
-  ids: DESIGNS.map((d) => d.id),
+  ids: ['vesper'],
   make: async (id: string) => {
-    const file = pack(await make(DESIGNS.find((d) => d.id === id)!));
+    const file = pack(await make(id));
     givePerson(id, openPerson(file.buffer as ArrayBuffer));
     let s = ''; for (let i = 0; i < file.length; i += 30000) s += String.fromCharCode(...file.subarray(i, i + 30000));
     return btoa(s);

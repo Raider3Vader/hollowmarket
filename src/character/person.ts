@@ -54,11 +54,12 @@ export function personMaterial(map: string | null, cape?: { color: string }) {
     s.uniforms.wool = { value: pictures.get('wool.png') ?? null };
     s.uniforms.leather = { value: pictures.get('leather.png') ?? null };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRest, vSide; varying vec4 vTint, vSurf;\n${cape ? 'attribute vec2 weave;' : 'attribute vec4 tint, surf;'}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${cape ? 'vRest = vec3(weave, 0.); vSide = vec3(0., 0., 1.); vTint = vec4(1.); vSurf = vec4(.95, 0., .5, 1.);' : 'vRest = position; vSide = normal; vTint = tint; vSurf = surf;'}`);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRest, vSide; varying vec4 vTint, vSurf;\n${cape ? 'attribute vec2 weave, hem; varying vec2 vHem;' : 'attribute vec4 tint, surf;'}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${cape ? 'vRest = vec3(weave, 0.); vSide = vec3(0., 0., 1.); vTint = vec4(1.); vSurf = vec4(.95, 0., .5, 1.); vHem = hem;' : 'vRest = position; vSide = normal; vTint = tint; vSurf = surf;'}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vRest, vSide; varying vec4 vTint, vSurf;
+        ${cape ? 'varying vec2 vHem;' : ''}
         uniform sampler2D wool, leather;
         vec3 slope; float weaveShade;
         void look(sampler2D t, float size, float amount) {
@@ -80,7 +81,12 @@ export function personMaterial(map: string | null, cape?: { color: string }) {
         #else
           diffuseColor.rgb *= vTint.rgb;
         #endif
-        diffuseColor.rgb *= mix(1., weaveShade, .85);`)
+        diffuseColor.rgb *= mix(1., weaveShade, .85);
+        ${cape ? `{ // Two white bars above the hem, with soft edges at any distance.
+          vec2 e = fwidth(vHem) + 1e-5; float lean = vHem.y;
+          float across = smoothstep(.055 + e.x, .055 - e.x, abs(vHem.x));
+          float bar = smoothstep(.009 + e.y, .009 - e.y, abs(lean - .075)) + smoothstep(.009 + e.y, .009 - e.y, abs(lean - .115));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .82, .80), clamp(across * bar, 0., 1.)); }` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurf.x + (1. - weaveShade) * .35 * isLeather, .12, 1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -93,7 +99,7 @@ export function personMaterial(map: string | null, cape?: { color: string }) {
       .replace('#include <opaque_fragment>', `
         // A little night sky caught on the edge, so black stays readable.
         float edge = pow(1. - abs(dot(normalize(vViewPosition), normal)), 4.);
-        outgoingLight += vec3(.30, .35, .42) * edge * .10 * step(.001, vTint.a);
+        outgoingLight += vec3(.36, .37, .39) * edge * .10 * step(.001, vTint.a);
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => (cape ? 'person-cape' : 'person');

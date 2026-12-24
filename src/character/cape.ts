@@ -13,7 +13,7 @@ export interface Surroundings {
   wall(from: Vector3, dir: Vector3, max: number): number | null;
 }
 
-interface Bumper { a: Vector3; b: Vector3; ra: number; rb: number; back: boolean }
+interface Bumper { a: Vector3; b: Vector3; ra: number; rb: number; back: boolean; out?: Vector3 }
 interface Link { a: number; b: number; len: number; give: number }
 
 const STEP = 1 / 120, PASSES = 7, UP = 2;
@@ -63,20 +63,26 @@ export class Cape {
       if (c + 1 < cols) link(i, i + 1, 1);
       if (r + 1 < rows) link(i, i + cols, 1);
       if (c + 1 < cols && r + 1 < rows) { link(i, i + cols + 1, 0.35); link(i + 1, i + cols, 0.35); }
-      if (c + 2 < cols) link(i, i + 2, 0.12);
-      if (r + 2 < rows) link(i, i + 2 * cols, 0.1);
+      if (c + 2 < cols) link(i, i + 2, 0.12 * (panel.stiff ?? 1));
+      if (r + 2 < rows) link(i, i + 2 * cols, 0.1 * (panel.stiff ?? 1));
     }
 
+    let around = 0;
+    for (let c = 1; c < cols; c++) around += this.rest[(rows - 1) * cols + c].distanceTo(this.rest[(rows - 1) * cols + c - 1]);
     this.w = (cols - 1) * UP + 1; this.h = (rows - 1) * UP + 1;
-    const g = new BufferGeometry(), n = this.w * this.h, weave = new Float32Array(n * 2), idx: number[] = [];
+    const g = new BufferGeometry(), n = this.w * this.h, weave = new Float32Array(n * 2), hem = new Float32Array(n * 2), idx: number[] = [];
     g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(n * 3), 3));
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
       weave[(y * this.w + x) * 2] = (x / (this.w - 1)) * 1.1;
       weave[(y * this.w + x) * 2 + 1] = (y / (this.h - 1)) * panel.length(0.5);
+      // Where this point is from the middle of the nearest pair of bars, in metres.
+      const u = x / (this.w - 1), near = (panel.bars ?? [9]).reduce((a, b) => (Math.abs(b - u) < Math.abs(a - u) ? b : a));
+      hem[(y * this.w + x) * 2] = (u - near) * around; hem[(y * this.w + x) * 2 + 1] = (1 - y / (this.h - 1)) * panel.length(u);
       if (x + 1 < this.w && y + 1 < this.h) { const a = y * this.w + x; idx.push(a, a + this.w, a + 1, a + 1, a + this.w, a + this.w + 1); }
     }
     g.setAttribute('weave', new BufferAttribute(weave, 2));
+    g.setAttribute('hem', new BufferAttribute(hem, 2));
     g.setIndex(idx);
     this.mesh = new Mesh(g, personMaterial(null, { color: panel.color }));
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -113,7 +119,7 @@ export class Cape {
     }
     const back = new Vector3(0, 0, 1).applyQuaternion(q).setY(0).normalize();
     const chest = world(rig.carry(B.chest, new Vector3(0, 1.25, 0)));
-    const room = env.wall(chest, back, 0.8);
+    const room = env.wall(chest, back, 0.8), ahead = env.wall(chest, back.clone().negate(), 0.8);
     // Keep the cloth on its own side of the body, whatever the legs do.
     const hips = rig.bones[B.hips].position, lean = rig.carry(B.chest, new Vector3(0, 1.3, 0));
 
@@ -152,9 +158,14 @@ export class Cape {
           if (wa) a.add(tmp);
           if (wb) b.sub(tmp);
         }
-        if (k % 2 === 0) this.collide(back, chest, room, at, inv, hips, lean);
+        if (k % 2 === 0) this.collide(back, chest, room, ahead, at, inv, hips, lean);
       }
-      this.collide(back, chest, room, at, inv, hips, lean);
+      this.collide(back, chest, room, ahead, at, inv, hips, lean);
+      // A coat may lie flat over a lifted knee but never folds back up on itself.
+      if (this.panel.bone === 'hips') for (let i = this.cols; i < this.p.length; i++) {
+        const high = this.p[i].y - this.p[i - this.cols].y - 0.008;
+        if (high > 0) { this.p[i].y -= high; this.old[i].y = Math.max(this.old[i].y - high, this.p[i].y); }
+      }
     }
     this.draw(at, inv);
   }
@@ -172,14 +183,24 @@ export class Cape {
         { a: x(B.hips, 0.95, 0.045, 0.075), b: x(B.hips, 0.88, 0.03, 0.095), ra: 0.142, rb: 0.135, back: true },
         { a: j(B.thigh[i]), b: j(B.shin[i]), ra: 0.142, rb: 0.095, back: true },
         { a: j(B.shin[i]), b: j(B.foot[i]), ra: 0.085, rb: 0.075, back: true },
-        { a: j(B.arm[i]), b: j(B.fore[i]), ra: 0.08, rb: 0.068, back: false });
+        { a: j(B.arm[i]), b: j(B.fore[i]), ra: 0.08, rb: 0.068, back: false, out: this.outside(rig, world, i, B.arm[i], B.fore[i]) });
       // Coat tails hang inside the hands, so the forearms leave them alone.
       if (this.panel.bone === 'chest') this.bumpers.push(
-        { a: j(B.fore[i]), b: j(B.hand[i]), ra: 0.07, rb: 0.055, back: false });
+        { a: j(B.fore[i]), b: j(B.hand[i]), ra: 0.07, rb: 0.055, back: false, out: this.outside(rig, world, i, B.fore[i], B.hand[i]) },
+        { a: j(B.hand[i]), b: x(B.hand[i], 0.98, 0, 0.42), ra: 0.06, rb: 0.05, back: false, out: this.outside(rig, world, i, B.hand[i], B.hand[i]) });
     }
   }
 
-  private collide(back: Vector3, chest: Vector3, room: number | null, at: Vector3, inv: Quaternion, hips: Vector3, lean: Vector3) {
+  /** For a lowered arm inside the cape: which way is out through the cloth. */
+  private outside(rig: Rig, world: (v: Vector3) => Vector3, i: number, a: number, b: number) {
+    if (!this.panel.sleeve || i) return undefined;
+    const p = rig.bones[a].position.clone().add(rig.bones[b].position).multiplyScalar(0.5);
+    if (p.y > rig.bones[B.arm[0]].position.y - 0.06) return undefined;
+    const o = rig.bones[B.chest].position.clone(), d = p.sub(o).setY(0).normalize();
+    return world(d.add(o)).sub(world(o)).normalize();
+  }
+
+  private collide(back: Vector3, chest: Vector3, room: number | null, ahead: number | null, at: Vector3, inv: Quaternion, hips: Vector3, lean: Vector3) {
     const v = new Vector3(), n = new Vector3(), was = new Vector3();
     for (let i = this.cols; i < this.p.length; i++) {
       was.copy(this.p[i]);
@@ -193,6 +214,7 @@ export class Cape {
         n.subVectors(p, v.multiplyScalar(t).add(b.a));
         const d = n.length();
         if (d >= r) continue;
+        if (b.out && u > 0.4) { const w = n.dot(b.out); if (w < 0.5 * d) { p.addScaledVector(b.out, -w + Math.sqrt(Math.max(0, w * w + r * r - d * d))); continue; } }
         const along = n.dot(back);
         // Something caught in front of the body leaves by the back, not the front.
         if (b.back && along < 0.35 * d && u < 0.8) p.addScaledVector(back, -along + Math.sqrt(Math.max(0, along * along + r * r - d * d)));
@@ -206,6 +228,7 @@ export class Cape {
         if (v.z < least && v.y < lean.y) p.addScaledVector(back, (least - v.z) * 0.5);
       }
       if (room !== null) { const d = v.subVectors(p, chest).dot(back) - (room - 0.03); if (d > 0) p.addScaledVector(back, -d); }
+      if (ahead !== null) { const d = v.subVectors(p, chest).dot(back) + (ahead - 0.03); if (d < 0) p.addScaledVector(back, -d); }
       const f = this.floor[col] + 0.025;
       if (p.y < f && f - p.y < 0.35) { p.y = Math.min(f, p.y + 0.01); this.old[i].x += (p.x - this.old[i].x) * 0.3; this.old[i].z += (p.z - this.old[i].z) * 0.3; }
       // Being pushed aside must not fling the cloth: move its past along with it.
@@ -234,7 +257,7 @@ export class Cape {
       dv.subVectors(grid[Math.min(h - 1, y + 1) * w + x], grid[Math.max(0, y - 1) * w + x]);
       return dv.clone().cross(du).normalize();
     };
-    const lift = grid.map((_, i) => { const x = i % w, y = Math.floor(i / w); return normal(x, y).multiplyScalar((1 + Math.sin(x * 1.45 + 0.6)) * 0.011 * Math.min(1, (y / h) * 2.2)); });
+    const lift = grid.map((_, i) => { const x = i % w, y = Math.floor(i / w); return normal(x, y).multiplyScalar((1 + Math.sin(x * 1.45 + 0.6)) * 0.011 * (this.panel.pleat ?? 1) * Math.min(1, (y / h) * 2.2)); });
     grid.forEach((g, i) => g.add(lift[i]).sub(at).applyQuaternion(inv));
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x, g = grid[i], n = normal(x, y);
@@ -250,6 +273,7 @@ export class Cape {
     return Math.min(...Array.from({ length: this.cols }, (_, c) => (this.p[c].y - this.p[last + c].y) / this.panel.length(c / (this.cols - 1))));
   }
 
+  get follows() { return this.panel.bone; }
   get width() { return this.w; }
   /** Which way the drawn normals face: 1 when they point away from the body. */
   readonly outward = 1;
@@ -262,7 +286,7 @@ export class Cape {
       if (this.panel.over && !b.back) continue;
       v.subVectors(b.b, b.a);
       const t = Math.max(0, Math.min(1, n.subVectors(this.p[i], b.a).dot(v) / Math.max(1e-6, v.lengthSq())));
-      worst = Math.max(worst, b.ra + (b.rb - b.ra) * t - n.subVectors(this.p[i], v.multiplyScalar(t).add(b.a)).length());
+      worst = Math.max(worst, b.ra + (b.rb - b.ra) * t + (b.back ? Math.min(0, this.panel.gap ?? 0) : 0) - n.subVectors(this.p[i], v.multiplyScalar(t).add(b.a)).length());
     }
     return worst;
   }

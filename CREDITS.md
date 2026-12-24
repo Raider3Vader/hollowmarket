@@ -4,7 +4,7 @@ The map, buildings, clothes and movement are made in code for this project. No o
 
 ## People
 
-Bodies, faces and their photographs are from the [Microsoft Rocketbox avatar library](https://github.com/microsoft/Microsoft-Rocketbox): `Male_Adult_08`, `Female_Adult_01` and `Military_Male_02`, changed and re-dressed for this game. MIT licence:
+The body, hands and boots are from the [Microsoft Rocketbox avatar library](https://github.com/microsoft/Microsoft-Rocketbox): `Male_Adult_08` and `Military_Male_02`, changed and re-dressed for this game. MIT licence:
 
 > MIT License
 >

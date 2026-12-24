@@ -13,13 +13,18 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 - New character: one skinned body, hands and feet planted on rungs and ledges, real cloth cape that collides with the body.
 - V is first person at full speed. Right mouse is aim, a slow walk.
 - Doors and windows no longer sit behind ladders, walls or beams.
-- `?look=` picks a character in the game.
 
 ## Done: alpha 0.1.2, realistic characters and better ledges
 - Jake disliked the semi-realistic look of 0.1.1. Characters are now realistic, and the rest of the game should follow later.
 - Three people in `src/character/models.ts`: Vesper (default), Rook, Shade. Jake is choosing one.
 - Scanned bodies from Microsoft Rocketbox, re-posed onto our skeleton. Hoods and tunics are draped by a cloth simulation ahead of time; leather is cut from the body's own surface.
 - Ledges: hangs at full arm's length with toes on the wall, pulls close, folds over the edge, knee up, then stands. Hands close on rungs.
+
+## Done: alpha 0.1.3, Vesper's new look
+- Jake's theme for the whole game: brutalism, neo-medieval, faceted industrial design, dark minimalism, futurist noir. He sent a picture of the mask and outfit; match that.
+- One character only: folded black mask with a white broken line, plain long coat, one-sided cape with two white bars. The mask is hand-placed flat plates in `tools/people/mask.ts`.
+- The bars are also on the back of the cape, because that is what the player sees.
+- Six earlier mask ideas are in `art/masks/` on Jake's Mac only, not used. Do not make full-quality pictures of options until Jake has picked; it wastes time.
 
 ## Where things are
 - `tools/people/`: makes `public/people/`. `node tools/people/run.mjs <folder>` needs the Rocketbox .fbx files, their textures as 1K .jpg, and the two Poly Haven sets. These originals are not in the repo.
@@ -40,12 +45,13 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 
 ## Known gaps
 - On a very sharp turn a sliver of body can show at the cape's edge for a few frames.
-- Trousers still show cargo pockets up close, and tunic hems are a little stiff when a knee lifts high.
+- A lifted knee can push through the coat or cape for a moment. Everything there is black, so it is hard to see.
+- The town still has the old look; it does not match Vesper yet.
 - Shimmying stops at corners.
 - Long falls only slow you down; there is no damage yet.
 - Jump (Space), V and R are additions to the handoff's controls.
 - Guard sight and townsfolk routes will join the debug view when they exist.
 - Not tested: Safari, Firefox, a slow laptop, 40 townsfolk on screen.
 
-## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.2 and choice of character)
+## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.3 and choice of character)
 One target with a routine, dagger takedown, dossier, hideout.
