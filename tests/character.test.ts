@@ -1,18 +1,24 @@
+import fs from 'node:fs';
 import { SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Character } from '../src/character/character';
 import { MODELS } from '../src/character/models';
+import { givePerson, readPerson } from '../src/character/person';
 import { compileMap } from '../src/maps/compile';
 import { hollowmarket } from '../src/maps/hollowmarket';
 import { motionOf, surroundings } from '../src/player/motion';
 import { makeSim, N, W } from './sim';
 import type { Command } from '../src/player/player';
 
+for (const m of MODELS) givePerson(m.id, readPerson(new Uint8Array(fs.readFileSync(`public/people/${m.id}.bin`)).buffer));
+const CAPED = MODELS.filter((m) => m.panels.length);
+
 /** Count body points showing on the outside of the cape. */
 function poke(c: Character) {
   let out = 0, seen = 0;
   const v = new Vector3();
-  for (const mesh of c.group.children) if (mesh instanceof SkinnedMesh) {
+  // The shoulder part of the hood is meant to lie over the cape.
+  for (const mesh of c.group.children) if (mesh instanceof SkinnedMesh && mesh.name !== 'hood') {
     c.group.updateMatrixWorld(true);
     const pos = mesh.geometry.getAttribute('position'), skin = mesh.geometry.getAttribute('skinIndex');
     for (const cape of c.capes) {
@@ -36,7 +42,7 @@ function poke(c: Character) {
   return { out, seen };
 }
 
-describe.each(MODELS)('$name', (model) => {
+describe.each(CAPED)('$name', (model) => {
   it('keeps its cape out of its body through every kind of move', async () => {
     // Cloth never moves quite the same way twice on different computers, so judge
     // the average over several winds instead of one lucky or unlucky run.
@@ -76,7 +82,7 @@ describe.each(MODELS)('$name', (model) => {
   }
 });
 
-it.each(MODELS)('$name keeps its cape hanging down, not flipped up, on a ladder', async (model) => {
+it.each(CAPED)('$name keeps its cape hanging down, not flipped up, on a ladder', async (model) => {
   const s = await makeSim(), c = new Character(model), env = surroundings(s.phys);
   s.at(8, 0, 20.4, Math.PI);
   let least = 9;
@@ -90,7 +96,7 @@ it.each(MODELS)('$name keeps its cape hanging down, not flipped up, on a ladder'
 
 it('keeps its hood out of the canopy of every market stall', async () => {
   const roofs = compileMap(hollowmarket).solids.flatMap((s) => (s.kind === 'box' && s.visible && s.mat !== 'stone' ? [s] : []));
-  const c = new Character(MODELS[0]), v = new Vector3(), mesh = c.group.children.find((o) => o instanceof SkinnedMesh) as SkinnedMesh;
+  const c = new Character(MODELS[0]), v = new Vector3(), mesh = c.group.children.filter((o) => o instanceof SkinnedMesh).at(-1) as SkinnedMesh;
   const pos = mesh.geometry.getAttribute('position'), skin = mesh.geometry.getAttribute('skinIndex');
   const log: string[] = [];
   let worst = 0;

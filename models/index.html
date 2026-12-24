@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <title>Hollowmarket character models</title>
-<meta name="claude:search" content="An interactive 3D viewer comparing four hooded assassin character designs for the game Hollowmarket: Vesper, Rook, Shade and Magpie. Pick one or see all four, choose a move such as run, climb or vault, and drag to turn the camera. Dark, foggy medieval street look." />
+<meta name="claude:search" content="An interactive 3D viewer comparing three realistic hooded assassin characters for the game Hollowmarket: Vesper, Rook and Shade. Pick one or see all three, choose a move such as run, climb or vault, and drag to turn the camera. Dark, foggy medieval street look." />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
 :root { color-scheme: dark; --ink: #ece8df; --dim: #b9b5aa; --ground: #16181c; --pale: #dcd6c8; }
@@ -27,8 +27,8 @@ button[aria-pressed=true] { background: var(--pale); color: #17191d; }
 </head>
 <body>
 <canvas id="view" aria-label="3D view of the characters. Drag to turn, scroll to zoom."></canvas>
-<header><h1>Choose the assassin</h1><p id="note">Four designs that move with the game's own code. Choose a name to look closer, drag to turn, scroll to zoom.</p></header>
-<p id="wait" role="status">Making the characters</p>
+<header><h1>Choose the assassin</h1><p id="note">Three realistic characters that move with the game's own code. Choose a name to look closer, drag to turn, scroll to zoom.</p></header>
+<p id="wait" role="status">Loading the characters</p>
 <footer>
   <fieldset><legend>Character</legend><span id="who" style="display:contents"></span></fieldset>
   <fieldset><legend>Move</legend><span id="what" style="display:contents"></span></fieldset>

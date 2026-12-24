@@ -31,6 +31,8 @@ const sm = (x: number) => { x = cl(x); return x * x * (3 - 2 * x); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const frac = (x: number) => x - Math.floor(x);
 const sd = (i: number) => (i ? 1 : -1);
+/** Heights of the toes on the wall while hanging, above the bottom of the body. */
+const HANG_FOOT = [0.02, 0.17];
 
 /** A hand or foot that stays put while the body moves, then swings to its next
  *  hold. Returns the world position along the line of travel. */
@@ -53,6 +55,8 @@ export class Poser {
   private turning = 0;
   private time = 0;
   private stoop = 0;
+  private shimmy = 0;
+  private lastAlong = 0;
   /** Whole-body tumble for a roll. */
   spin = 0;
 
@@ -89,7 +93,7 @@ export class Poser {
     const eye = Math.max(m.at.y + 0.75, m.state === 'script' && m.ledge ? m.ledge.y + 0.3 : -1e3);
     if (m.state === 'ground' || m.state === 'script') for (const a of [-0.1, 0.25, 0.6]) {
       const h = env.roof(m.at.clone().addScaledVector(fwd, a).setY(eye), 1.2);
-      if (h !== null) need = Math.max(need, (m.sneaking ? 1.5 : 1.86) - (h - m.at.y));
+      if (h !== null) need = Math.max(need, (m.sneaking ? 1.53 : 1.89) - (h - m.at.y));
     }
     need = cl(need, 0, 0.6);
     this.stoop += (need - this.stoop) * (1 - Math.exp(-(need > this.stoop ? 16 : 4) * dt));
@@ -210,7 +214,7 @@ export class Poser {
   /** Sole of a foot pressed on the wall in front, if there is one there. */
   private brace(p: Pose, i: number, m: Motion, env: Surroundings, fwd: Vector3, x: number, y: number, lift = 0) {
     const from = new Vector3(x, y + 0.1, 0.05).applyAxisAngle(UP, m.heading).add(m.at), d = env.wall(from, fwd, 1);
-    const pitch = d === null ? -0.5 : 0.85;
+    const pitch = d === null ? -0.7 : 0.7;
     p.foot[i].set(x, y, d === null ? 0.05 + Math.sin(this.time * 2 + i * 2) * 0.03 : 0.05 - d + 0.15 + lift * 0.09);
     if (i) p.footPitch.y = pitch; else p.footPitch.x = pitch;
     p.knee[i].set(sd(i) * 0.5, 0.2, -1);
@@ -223,10 +227,13 @@ export class Poser {
       const h = hold(along, 0.46, i * 0.5, sd(i) * 0.19, (v) => v);
       this.grip(p, i, new Vector3(h.at - along, e.y + 0.012 + h.swing * 0.06, e.z + 0.02 + h.swing * 0.05));
       const f = hold(along, 0.46, i * 0.5 + 0.25, sd(i) * 0.13, (v) => v);
-      this.brace(p, i, m, env, fwd, f.at - along, (i ? 0.42 : 0.26) + f.swing * 0.05, f.swing);
+      this.brace(p, i, m, env, fwd, f.at - along, HANG_FOOT[i] + f.swing * 0.06, f.swing);
     }
-    p.hip.set(Math.sin(this.time * 1.3) * 0.006, 0.955 + breath * 0.006, 0.06);
-    p.hipTurn.x = -0.08; p.chestTurn.x = 0.1; p.headTurn.x = -0.22;
+    // The body hangs long and close to the wall and swings a little with each reach.
+    const sway = this.shimmy += (cl(m.at.dot(right) - this.lastAlong, -0.03, 0.03) * 4 - this.shimmy) * 0.12;
+    this.lastAlong = along;
+    p.hip.set(Math.sin(this.time * 1.3) * 0.008 - sway * 0.5, 0.94 + breath * 0.006, -0.015);
+    p.hipTurn.set(-0.12, 0, sway); p.chestTurn.set(0.04 + breath * 0.012, 0, sway * 0.4); p.headTurn.x = -0.3;
   }
 
   private climb(p: Pose, m: Motion) {
@@ -250,10 +257,14 @@ export class Poser {
     const e = local(m.ledge ?? m.at.clone().addScaledVector(fwd, 0.35)), h = e.y;
     const crouch = m.fromGround && m.clip === 'mantle' ? Math.sin(Math.PI * cl(m.t / 0.24)) * 0.16 : 0;
     // `over` runs from arms straight (0) to standing on top (1).
-    const over = cl(1 - h / 1.9), bent = Math.exp(-(((h - 0.55) / 0.42) ** 2)), done = sm((m.t - 0.78) / 0.3);
-    p.hip.set(0, 0.95 - bent * 0.1 - sm((0.7 - h) / 0.6) * 0.14 * (1 - done) - crouch, 0.06 * (1 - over));
-    p.hipTurn.x = 0.05 + bent * 0.55 + crouch; p.chestTurn.x = 0.1 + bent * 0.95 + sm((0.3 - h) / 0.3) * 0.35 * (1 - done) + crouch * 1.5;
-    p.headTurn.x = -0.2 + over * 0.45;
+    const over = cl(1 - h / 1.9), done = sm((m.t - 0.78) / 0.3);
+    // The chest goes over the edge first and low, the hips follow close to the wall.
+    const bent = sm((1.5 - h) / 0.45) * (1 - sm((0.55 - h) / 0.6) * 0.75) * (1 - done), close = sm((1.75 - h) / 0.4) * sm((h - 0.25) / 0.4);
+    const pull = sm((1.95 - h) / 0.3) * sm((h - 1.1) / 0.4);
+    p.hip.set(pull * 0.02, 0.94 - bent * 0.06 - sm((0.5 - h) / 0.5) * 0.2 * (1 - done) - crouch, -0.015 - close * 0.07 + bent * 0.05);
+    p.hipTurn.set(-0.12 * (1 - over) + bent * 0.5 + crouch, bent * 0.12, -bent * 0.1);
+    p.chestTurn.set(0.06 + bent * 1.12 + crouch * 1.5, bent * 0.1, pull * 0.05);
+    p.headTurn.x = -0.3 + over * 0.4 + bent * 0.25;
     const letGo = sm((0.34 - h) / 0.3);
     for (const i of [0, 1]) {
       this.grip(p, i, new Vector3(sd(i) * 0.2, h + 0.012, e.z + 0.015), 1 - letGo);
@@ -261,7 +272,7 @@ export class Poser {
       if (h < 1.2) p.elbow[i].set(sd(i) * 0.6, mix(-1, 0.5, sm((1.2 - h) / 0.4)), 0.9);
       p.hand[i].lerp(new Vector3(sd(i) * 0.27, 0.72, -0.2), letGo);
       const step = hold(h * -1, 0.55, i * 0.5, 0, (v) => v);
-      this.brace(p, i, m, env, fwd, sd(i) * 0.12, Math.max(0, (i ? 0.4 : 0.24) + (step.at + h) * 0.6), step.swing);
+      this.brace(p, i, m, env, fwd, sd(i) * 0.12, HANG_FOOT[i] + 0.06 * over + (step.at + h) * 0.45, step.swing);
     }
     const lead = sm((0.98 - h) / 0.34), top = new Vector3(0.12, h + Math.sin(Math.PI * lead) * 0.08, e.z - 0.2);
     p.foot[1].lerp(top, lead);
@@ -283,7 +294,7 @@ export class Poser {
         const s = sm((t - 0.22 - i * 0.04) / 0.42), ready = new Vector3(sd(i) * 0.28, 0.72, 0.24);
         this.grip(p, i, ready.lerp(new Vector3(sd(i) * 0.19, to.y + 0.012, to.z + 0.02), s), s);
         const kick = sm((t - 0.36 - i * 0.12) / 0.3);
-        this.brace(p, i, m, env, fwd, sd(i) * 0.12, i ? 0.42 : 0.26);
+        this.brace(p, i, m, env, fwd, sd(i) * 0.12, HANG_FOOT[i]);
         p.foot[i].lerp(new Vector3(sd(i) * 0.11, 0, 0.02 + (1 - i) * 0.05), 1 - kick);
         const pt = mix(-sm((t - 0.2) / 0.15) * 0.8, 0.85, kick);
         if (i) p.footPitch.y = pt; else p.footPitch.x = pt;
@@ -297,7 +308,7 @@ export class Poser {
       if (from) hand.lerpVectors(new Vector3(sd(i) * 0.19, from.y + 0.012, from.z + 0.02), hand, s).add(new Vector3(0, 0, Math.sin(Math.PI * s) * 0.1));
       this.grip(p, i, hand);
       const st = hold(m.at.y, 0.7, i * 0.5, 0, (v) => v);
-      this.brace(p, i, m, env, fwd, sd(i) * 0.13, Math.max(0, (i ? 0.44 : 0.26) + (st.at - m.at.y) * 0.5), st.swing);
+      this.brace(p, i, m, env, fwd, sd(i) * 0.13, Math.max(0, HANG_FOOT[i] + (st.at - m.at.y) * 0.5), st.swing);
     }
   }
 

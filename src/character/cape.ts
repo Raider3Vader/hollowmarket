@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Mesh, Quaternion, Vector3 } from 'three';
-import { outfitMaterial } from './body';
 import type { Panel } from './models';
+import { personMaterial } from './person';
 import { B, type Rig } from './rig';
 
 /** The world around a figure, asked in world space. */
@@ -78,7 +78,7 @@ export class Cape {
     }
     g.setAttribute('weave', new BufferAttribute(weave, 2));
     g.setIndex(idx);
-    this.mesh = new Mesh(g, outfitMaterial(true, { color: panel.color }));
+    this.mesh = new Mesh(g, personMaterial(null, { color: panel.color }));
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
   }
@@ -189,7 +189,7 @@ export class Cape {
         if (over && !b.back) continue;
         v.subVectors(b.b, b.a);
         const t = Math.max(0, Math.min(1, n.subVectors(p, b.a).dot(v) / Math.max(1e-6, v.lengthSq())));
-        const r = b.ra + (b.rb - b.ra) * t + (b.back ? over : 0);
+        const r = b.ra + (b.rb - b.ra) * t + (b.back ? over + (this.panel.gap ?? 0) : 0);
         n.subVectors(p, v.multiplyScalar(t).add(b.a));
         const d = n.length();
         if (d >= r) continue;

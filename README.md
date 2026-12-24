@@ -4,7 +4,7 @@ A moody medieval assassin game that runs in the browser. Early prototype.
 
 **Play it:** https://raider3vader.github.io/hollowmarket/ (computer with a mouse and keyboard)
 
-**Alpha 0.1.1: movement.** An empty block of the market quarter to run, sneak, vault and climb around. No targets or guards yet.
+**Alpha 0.1.2: movement.** An empty block of the market quarter to run, sneak, vault and climb around. No targets or guards yet.
 
 | Action | Control |
 | --- | --- |
@@ -22,6 +22,6 @@ A moody medieval assassin game that runs in the browser. Early prototype.
 
 Install [Node.js](https://nodejs.org) 22 or newer, then in this folder run `npm install` once and `npm run dev` each time. The game opens in your browser.
 
-To compare the character models, open `/models/index.html` on that same address. Add `?look=rook` (or `vesper`, `shade`, `magpie`) to the game address to play as one.
+To compare the character models, open `/models/index.html` on that same address. Add `?look=rook` (or `vesper`, `shade`) to the game address to play as one.
 
 `npm test` checks movement, climbing and the camera.

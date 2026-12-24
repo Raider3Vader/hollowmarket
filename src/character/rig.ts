@@ -1,10 +1,10 @@
 import { Bone, Matrix4, Quaternion, Skeleton, Vector3 } from 'three';
-import type { V3 } from './sdf';
+import type { V3 } from './models';
 
 /** Bone numbers. Left is -x; the figure faces -z. */
 export const B = { hips: 0, spine: 1, chest: 2, head: 3, arm: [4, 7], fore: [5, 8], hand: [6, 9], thigh: [10, 13], shin: [11, 14], foot: [12, 15] } as const;
 
-export const ARM = 0.285, LEG = 0.415, ANKLE = 0.08;
+export const ARM = 0.278, LEG = 0.405, ANKLE = 0.1;
 const SPREAD = (38 * Math.PI) / 180;
 const side = (i: number) => (i ? 1 : -1);
 export const armDir = (i: number): V3 => [side(i) * Math.sin(SPREAD), -Math.cos(SPREAD), 0];
@@ -13,9 +13,9 @@ const move = (p: V3, d: V3, k: number): V3 => [p[0] + d[0] * k, p[1] + d[1] * k,
 /** Joints in the pose the body is modelled in. */
 export const J = {
   hips: [0, 0.95, 0] as V3, spine: [0, 1.08, 0] as V3, chest: [0, 1.2, 0] as V3, head: [0, 1.52, 0.005] as V3,
-  shoulder: [0, 1].map((i): V3 => [side(i) * 0.18, 1.4, 0.005]),
-  elbow: [0, 1].map((i): V3 => move([side(i) * 0.18, 1.4, 0.005], armDir(i), ARM)),
-  wrist: [0, 1].map((i): V3 => move([side(i) * 0.18, 1.4, 0.005], armDir(i), ARM * 2)),
+  shoulder: [0, 1].map((i): V3 => [side(i) * 0.2, 1.425, 0.02]),
+  elbow: [0, 1].map((i): V3 => move([side(i) * 0.2, 1.425, 0.02], armDir(i), ARM)),
+  wrist: [0, 1].map((i): V3 => move([side(i) * 0.2, 1.425, 0.02], armDir(i), ARM * 2)),
   hip: [0, 1].map((i): V3 => [side(i) * 0.095, 0.91, 0]),
   knee: [0, 1].map((i): V3 => [side(i) * 0.095, 0.91 - LEG, 0]),
   ankle: [0, 1].map((i): V3 => [side(i) * 0.095, ANKLE, 0]),
@@ -51,7 +51,7 @@ export const newPose = (): Pose => ({
 
 const m4 = new Matrix4();
 /** Turn that points y along `dir` with z as close to `pole` as possible. */
-function frame(dir: Vector3, pole: Vector3): Quaternion {
+export function frame(dir: Vector3, pole: Vector3): Quaternion {
   const y = dir.clone().normalize();
   let z = pole.clone().addScaledVector(y, -pole.dot(y));
   if (z.lengthSq() < 1e-6) z = new Vector3(0, 0, 1).addScaledVector(y, -y.z).add(new Vector3(1e-3, 0, 0));

@@ -1,6 +1,7 @@
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { Character } from '../src/character/character';
 import { MODELS } from '../src/character/models';
+import { loadPeople } from '../src/character/person';
 import { initPhysics, Physics } from '../src/core/physics';
 import { compileMap } from '../src/maps/compile';
 import { hollowmarket } from '../src/maps/hollowmarket';
@@ -10,7 +11,7 @@ import { idle, Player, type Command } from '../src/player/player';
 import { WorldView } from '../src/render/world';
 
 // A small course: open ground, ladders, a ledge to climb, and walls to vault.
-const LANES = [-1.95, -0.65, 0.65, 1.95];
+const LANES = [-1.3, 0, 1.3];
 const course: MapDef = {
   ...hollowmarket, id: 'studio', extent: 330, sky: { ...hollowmarket.sky, fogDensity: 0.022 },
   houses: [
@@ -55,9 +56,8 @@ async function start() {
   const camera = new PerspectiveCamera(30, 1, 0.1, 400);
 
   const cast: { c: Character; p: Player; feet: Vector3 }[] = [];
-  for (const [i, m] of MODELS.entries()) {
-    $('wait').textContent = `Making ${m.name}, ${i + 1} of ${MODELS.length}`;
-    await new Promise((r) => setTimeout(r, 20));
+  await loadPeople(MODELS.map((m) => m.id));
+  for (const m of MODELS) {
     const c = new Character(m);
     world.scene.add(c.group);
     cast.push({ c, p: new Player(phys, climbs), feet: new Vector3() });
@@ -76,7 +76,7 @@ async function start() {
     return choose;
   };
   const intro = $('note').textContent;
-  const who = buttons($('who'), ['All four', ...MODELS.map((m) => m.name)], (i) => { only = i - 1; $('note').textContent = only < 0 ? intro : MODELS[only].note; reset(); });
+  const who = buttons($('who'), ['All three', ...MODELS.map((m) => m.name)], (i) => { only = i - 1; $('note').textContent = only < 0 ? intro : MODELS[only].note; reset(); });
   const what = buttons($('what'), MOVES.map((m) => m.name), (i) => {
     move = MOVES[i];
     // Climbing is seen from behind, everything else from the front.
@@ -122,8 +122,8 @@ async function start() {
     eye.x = goal.x; eye.z = goal.z;
     eye.y += (goal.y - eye.y) * (1 - Math.exp(-7 * dt));
     if (turning && move.id === 'stand') yaw += dt * 0.12;
-    const wide = only < 0 ? 5.6 : 1.9, tan = Math.tan((camera.fov * Math.PI) / 360);
-    const dist = Math.max(2.75 / 2 / tan, (wide * (only < 0 ? Math.max(0.35, Math.abs(Math.cos(yaw))) : 1)) / 2 / tan / camera.aspect) * zoom;
+    const wide = only < 0 ? 4.4 : 1.9, tan = Math.tan((camera.fov * Math.PI) / 360);
+    const dist = Math.max(2.75 / 2 / tan, (wide * (only < 0 ? Math.max(0.75, Math.abs(Math.cos(yaw))) : 1)) / 2 / tan / camera.aspect) * zoom;
     camera.position.set(eye.x + Math.sin(yaw) * Math.cos(pitch) * dist, Math.max(0.15, eye.y + Math.sin(pitch) * dist), eye.z + Math.cos(yaw) * Math.cos(pitch) * dist);
     camera.lookAt(eye.x, eye.y - 0.06, eye.z);
     world.follow(eye, camera.position);

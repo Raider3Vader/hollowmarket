@@ -8,6 +8,7 @@ import { hollowmarket } from './maps/hollowmarket';
 import { Player, wrap } from './player/player';
 import { Character } from './character/character';
 import { MODELS } from './character/models';
+import { loadPeople } from './character/person';
 import { motionOf, surroundings } from './player/motion';
 import { WorldView } from './render/world';
 import { DebugView } from './ui/debug';
@@ -26,7 +27,9 @@ async function start() {
   const player = new Player(phys, climbs);
   const rig = new CameraRig(phys);
   const wanted = new URLSearchParams(location.search).get('look');
-  const avatar = new Character(MODELS.find((m) => m.id === wanted) ?? MODELS[0]);
+  const look = MODELS.find((m) => m.id === wanted) ?? MODELS[0];
+  await loadPeople([look.id]);
+  const avatar = new Character(look);
   const env = surroundings(phys);
   world.scene.add(avatar.group);
   const camera = new PerspectiveCamera(62, 1, 0.08, 400);
