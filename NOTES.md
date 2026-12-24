@@ -26,7 +26,15 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 - The bars are also on the back of the cape, because that is what the player sees.
 - Six earlier mask ideas are in `art/masks/` on Jake's Mac only, not used. Do not make full-quality pictures of options until Jake has picked; it wastes time.
 
+## Done: alpha 0.1.4, recorded movement and the first new street
+- Jake: running knees far too high, sneaking and climbing weird, wrists stiff. Walk, jog, run and sneak now come from recordings of real people (CMU library), mixed by speed. Hands and feet are still placed exactly on ledges and rungs by code.
+- Ledges follow a recording of someone climbing off a ledge, played backwards. Hands hang from hooked fingers with a straight wrist, then turn to flat palms to press up. Ladders follow a ladder recording. Climbing is a little slower to match.
+- The main street, from the gate to the market, is the sample of the new look: folded concrete, dark paving, broken white light. The rest of the town waits for Jake's verdict.
+- Pale edges mark what hands can hold.
+
 ## Where things are
+- `src/render/brutal.ts`: the new building style. Folds are only cut into walls, never out, so collision stays the flat wall. Turn it on for a house with `brutal: true` in the map.
+- `tools/motion/`: turns recordings into `src/character/clips.json`. `node tools/motion/run.mjs <folder with the .bvh files>`; originals are not in the repo.
 - `tools/people/`: makes `public/people/`. `node tools/people/run.mjs <folder>` needs the Rocketbox .fbx files, their textures as 1K .jpg, and the two Poly Haven sets. These originals are not in the repo.
 - `src/character/`: `person` loads and draws the people, `models` lists them and their capes, `rig` and `pose` move it, `cape` is the cloth.
 - `models/`: the comparison page. Build with `npx vite build -c vite.models.config.ts`.
@@ -46,12 +54,13 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 ## Known gaps
 - On a very sharp turn a sliver of body can show at the cape's edge for a few frames.
 - A lifted knee can push through the coat or cape for a moment. Everything there is black, so it is hard to see.
-- The town still has the old look; it does not match Vesper yet.
+- Only the main street has the new look. The market, side streets and tower are still old.
+- Jumps and vaults are still posed by hand, not recorded.
 - Shimmying stops at corners.
 - Long falls only slow you down; there is no damage yet.
 - Jump (Space), V and R are additions to the handoff's controls.
 - Guard sight and townsfolk routes will join the debug view when they exist.
 - Not tested: Safari, Firefox, a slow laptop, 40 townsfolk on screen.
 
-## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.3 and choice of character)
+## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.4)
 One target with a routine, dagger takedown, dossier, hideout.

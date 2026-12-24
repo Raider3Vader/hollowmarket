@@ -328,7 +328,7 @@ export class Player {
     const over = l.stand.at.clone().setY(topY);
     if (!this.clear([from.clone().setY(from.y + 0.05), near, up, over])) return false;
     this.begin({
-      clip, path: [from, near, up, l.stand.at.clone()], dur: 0.42 + h * 0.36, faceTo: yawOf(l.normal.clone().negate()),
+      clip, path: [from, near, up, l.stand.at.clone()], dur: 0.46 + h * 0.42, faceTo: yawOf(l.normal.clone().negate()),
       end: 'ground', ledge: l, climb: null, exit: l.normal.clone().multiplyScalar(-1.4), sneak: l.stand.sneak,
     });
     return true;

@@ -1,6 +1,8 @@
 /** Everything a map needs to say about itself. Movement and cameras never
  *  mention a specific map, so a new one is only a new data file. */
-export type Mat = 'plaster' | 'stone' | 'timber' | 'roof' | 'ground' | 'wood' | 'vine';
+export type Mat = 'plaster' | 'stone' | 'timber' | 'roof' | 'ground' | 'wood' | 'vine'
+  /** The new look, street by street. */
+  | 'concrete' | 'slab' | 'steel' | 'slate' | 'edge';
 export type Side = 'n' | 's' | 'e' | 'w';
 
 export interface BoxDef {
@@ -14,6 +16,8 @@ export interface BoxDef {
   noGrab?: boolean;
   /** Collides but is not drawn. */
   hidden?: boolean;
+  /** Draw only this side, as folded concrete or as the gate. */
+  face?: { side: Side; kind: 'wall' | 'gate' };
 }
 
 export interface HouseDef {
@@ -27,6 +31,8 @@ export interface HouseDef {
   pitch?: number;
   overhang?: number;
   wall?: Mat;
+  /** Folded concrete and thin white light instead of plaster and timber. */
+  brutal?: boolean;
 }
 
 /** A ladder or a wall of vines on the side of a house. */
@@ -58,4 +64,7 @@ export interface MapDef {
   climbs: ClimbDef[];
   trims: TrimDef[];
   stairs: StairDef[];
+  /** Paving laid over the ground, and lines of light set into it: x0, z0, x1, z1. */
+  paving?: [number, number, number, number][];
+  lines?: [number, number, number, number][];
 }

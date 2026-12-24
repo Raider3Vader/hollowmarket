@@ -38,6 +38,8 @@ export interface Pose {
   aim: number[];
   aimDir: Vector3[];
   aimPalm: Vector3[];
+  /** How closed each hand is: 0 flat, 1 a fist. */
+  curl: number[];
   foot: Vector3[];
   footPitch: Vector3;
   knee: Vector3[];
@@ -46,6 +48,7 @@ export const newPose = (): Pose => ({
   hip: new Vector3(0, 0.9, 0), hipTurn: new Vector3(), chestTurn: new Vector3(), headTurn: new Vector3(),
   hand: [new Vector3(-0.25, 0.85, 0), new Vector3(0.25, 0.85, 0)], elbow: [new Vector3(-0.3, 0, 1), new Vector3(0.3, 0, 1)],
   aim: [0, 0], aimDir: [new Vector3(0, 0, -1), new Vector3(0, 0, -1)], aimPalm: [new Vector3(0, -1, 0), new Vector3(0, -1, 0)],
+  curl: [0.28, 0.28],
   foot: [new Vector3(-0.1, 0, 0), new Vector3(0.1, 0, 0)], footPitch: new Vector3(), knee: [new Vector3(-0.12, 0, -1), new Vector3(0.12, 0, -1)],
 });
 

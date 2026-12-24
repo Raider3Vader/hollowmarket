@@ -56,8 +56,7 @@ export class Character {
     const s = this.slipLeft / this.slipTime, k = s * s * (3 - 2 * s);
     each(this.shown, target, this.slip, (_, a, b) => a + b * k);
     this.rig.apply(this.shown);
-    const grip = m.state === 'climb' ? 1 : m.state === 'hang' ? 0.6 : m.state === 'script' ? 0.35 : 0.28;
-    for (const i of [0, 1]) this.hands[i] += (grip - this.hands[i]) * (1 - Math.exp(-14 * dt));
+    for (const i of [0, 1]) this.hands[i] = Math.max(0, Math.min(1, this.shown.curl[i]));
 
     this.group.position.copy(m.at);
     this.group.quaternion.setFromAxisAngle(UP, m.heading);

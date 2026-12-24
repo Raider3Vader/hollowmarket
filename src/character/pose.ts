@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { Surroundings } from './cape';
+import { CLIPS, sample, unpack } from './clips';
 import { newPose, type Pose } from './rig';
 
 /** What a figure is doing. The game and the model page both fill this in. */
@@ -33,6 +34,22 @@ const frac = (x: number) => x - Math.floor(x);
 const sd = (i: number) => (i ? 1 : -1);
 /** Heights of the toes on the wall while hanging, above the bottom of the body. */
 const HANG_FOOT = [0.02, 0.17];
+/** How high the lip is above the feet when hanging. */
+const HIGH = 1.95;
+/** Key poses for going over an edge, measured from the lip: how far through,
+ *  hips (right, up, out), hip turns (lean, twist, tip), chest and head lean,
+ *  left foot (up, out, pitch), right foot (up, out, pitch), right foot sideways. */
+const OVER = [
+  [0, 0, -1.02, 0.33, -0.1, 0, 0, 0.05, -0.28, -1.92, 0.16, 0.7, -1.78, 0.16, 0.7, 0],
+  [0.1, 0, -0.77, 0.32, -0.06, 0.04, 0.02, 0.08, -0.35, -1.7, 0.16, 0.6, -1.5, 0.16, 0.6, 0],
+  [0.2, 0.01, -0.5, 0.31, 0.08, 0.06, 0.03, 0.34, -0.15, -1.36, 0.2, 0.3, -1.15, 0.18, 0.4, 0],
+  [0.31, 0, -0.2, 0.31, 0.5, 0.06, 0.05, 0.98, 0.35, -1.04, 0.32, -0.5, -0.98, 0.29, -0.2, 0.02],
+  [0.44, -0.03, 0.1, 0.23, 0.85, 0.1, 0.14, 1.2, 0.5, -0.7, 0.36, -0.7, -0.42, 0.26, -0.5, 0.03],
+  [0.56, -0.02, 0.33, 0.06, 0.88, 0.14, 0.12, 1.18, 0.5, -0.46, 0.34, -0.8, 0.02, -0.14, 0, -0.02],
+  [0.69, 0.02, 0.52, -0.08, 0.66, 0.08, 0.04, 0.92, 0.35, -0.08, 0.2, -0.9, 0, -0.17, 0, -0.01],
+  [0.83, 0.02, 0.74, -0.2, 0.32, 0, 0, 0.45, 0.15, 0.1, -0.12, -0.4, 0, -0.18, 0, 0],
+  [1, 0, 0.915, -0.28, 0.03, 0, 0, 0.05, 0.05, 0, -0.2, 0, 0, -0.3, 0, 0],
+];
 
 /** A hand or foot that stays put while the body moves, then swings to its next
  *  hold. Returns the world position along the line of travel. */
@@ -55,6 +72,9 @@ export class Poser {
   private turning = 0;
   private time = 0;
   private stoop = 0;
+  private low = 0;
+  private sink = 0;
+  private settled = false;
   private shimmy = 0;
   private lastAlong = 0;
   /** Whole-body tumble for a roll. */
@@ -75,6 +95,7 @@ export class Poser {
       this.turning += (cl(d, -7, 7) - this.turning) * k;
     }
     this.lastHeading = m.heading;
+    if (this.was !== 'ground') { this.low = m.sneaking ? 1 : 0; this.settled = false; }
     this.was = m.state;
     this.lastVel.copy(m.vel);
     this.spin = 0;
@@ -91,9 +112,9 @@ export class Poser {
     let need = 0;
     // While climbing, the lip itself does not count, only what is above it.
     const eye = Math.max(m.at.y + 0.75, m.state === 'script' && m.ledge ? m.ledge.y + 0.3 : -1e3);
-    if (m.state === 'ground' || m.state === 'script') for (const a of [-0.1, 0.25, 0.6]) {
+    if (m.state !== 'hang' && m.state !== 'climb') for (const a of [-0.1, 0.25, 0.6]) {
       const h = env.roof(m.at.clone().addScaledVector(fwd, a).setY(eye), 1.2);
-      if (h !== null) need = Math.max(need, (m.sneaking ? 1.53 : 1.89) - (h - m.at.y));
+      if (h !== null) need = Math.max(need, (m.state !== 'ground' ? 1.96 : m.sneaking ? 1.6 : 1.89) - (h - m.at.y));
     }
     need = cl(need, 0, 0.6);
     this.stoop += (need - this.stoop) * (1 - Math.exp(-(need > this.stoop ? 16 : 4) * dt));
@@ -107,53 +128,47 @@ export class Poser {
   }
 
   private walk(dt: number, p: Pose, m: Motion, env: Surroundings, right: Vector3, fwd: Vector3) {
-    const v = Math.hypot(m.vel.x, m.vel.z), go = sm(v / 0.9), run = sm((v - 3.1) / 2.5), low = m.sneaking ? 1 : 0;
-    const ux = v > 0.05 ? m.vel.dot(right) / v : 0, uz = v > 0.05 ? m.vel.dot(fwd) / v : 1;
-    const cycle = 0.55 + 0.475 * v, duty = Math.min(0.62, 0.74 / cycle);
-    this.phase = frac(this.phase + (v * dt) / cycle);
-    const breath = Math.sin(this.time * 1.7), reach: number[] = [];
+    const v = Math.hypot(m.vel.x, m.vel.z), go = sm(v / 0.7), breath = Math.sin(this.time * 1.7);
+    this.low += ((m.sneaking ? 1 : 0) - this.low) * (1 - Math.exp(-11 * dt));
+    const low = this.low, ux = v > 0.05 ? m.vel.dot(right) / v : 0, uz = v > 0.05 ? m.vel.dot(fwd) / v : 1;
+    // Pick the recordings either side of this speed.
+    const toJog = sm((v - 1.7) / 1.1), toRun = sm((v - 3.2) / 1.2), up = 1 - low;
+    const mixed = { walk: (1 - toJog) * up, jog: toJog * (1 - toRun) * up, run: toRun * up, sneak: low };
+    // Slower than recorded: shorter steps. Faster: longer ones, up to a point.
+    const natural = CLIPS.walk.speed * mixed.walk + CLIPS.jog.speed * mixed.jog + CLIPS.run.speed * mixed.run + CLIPS.sneak.speed * low;
+    const stretch = cl(Math.sqrt(v / natural), 0.45, 1.16 + low * 0.34);
+    const stride = (CLIPS.walk.stride * mixed.walk + CLIPS.jog.stride * mixed.jog + CLIPS.run.stride * mixed.run + CLIPS.sneak.stride * low) * stretch;
+    // Walking backwards runs the stride in reverse.
+    const way = uz < -0.35 ? -1 : 1, dx = ux * way, dz = Math.abs(uz) < 0.35 && way > 0 ? Math.max(0, uz) : Math.abs(uz);
+    this.phase = frac(this.phase + (way * v * dt) / stride);
+    unpack(sample(mixed, this.phase), p);
 
+    // Standing: weight on one leg, breathing.
+    const still = newPose();
+    still.hip.set(0.018, 0.915 - low * 0.17 + breath * 0.003, low * 0.05);
+    still.hipTurn.set(0.02 + low * 0.24, 0.06, -0.015); still.chestTurn.set(0.04 + low * 0.6 + breath * 0.008, 0, 0.01); still.headTurn.x = 0.05 + low * 0.08;
     for (const i of [0, 1]) {
-      const f = frac(this.phase + i * 0.5);
-      let z: number, y = 0, pitch: number;
-      if (f < duty) {
-        z = (duty / 2 - f) * cycle;
-        const s = f / duty;
-        pitch = s < 0.18 ? mix(0.3 - run * 0.2, 0, s / 0.18) : -sm((s - 0.55) / 0.45) * 0.62;
-      } else {
-        const s = (f - duty) / (1 - duty);
-        z = mix(-duty / 2, duty / 2, sm(s)) * cycle;
-        y = Math.sin(Math.PI * s ** 0.75) * (0.085 + run * 0.27 + low * 0.03);
-        pitch = mix(-0.62 - run * 0.5, 0.3 - run * 0.2, sm(s * 1.15));
-      }
-      reach[i] = Math.cos(TAU * (f - duty * 0.05));
-      const stand = new Vector3(sd(i) * (0.1 + low * 0.05), 0, i ? -0.05 - low * 0.14 : 0.06 + low * 0.14);
-      const step = new Vector3(sd(i) * (0.085 - run * 0.025 + low * 0.03) + ux * z, y, -uz * z);
-      p.foot[i].lerpVectors(stand, step, go);
-      const pt = pitch * go * Math.sign(uz || 1);
-      if (i) p.footPitch.y = pt; else p.footPitch.x = pt;
-      p.knee[i].set(sd(i) * mix(0.22, 0.08, go), 0, -1);
+      const s = sd(i);
+      still.foot[i].set(s * (0.1 + low * 0.03), 0, i ? -0.04 - low * 0.16 : 0.07 + low * 0.14);
+      still.knee[i].set(s * 0.22, 0, -1);
+      still.hand[i].set(s * 0.25, 0.86 - low * 0.02, -0.02 - low * 0.22); still.elbow[i].set(s * 0.35, -0.2, 1);
     }
-    const bob = -Math.cos(2 * TAU * (this.phase - duty / 2)) * (0.018 + run * 0.028) * go;
-    p.hip.set(-Math.sin(TAU * this.phase) * 0.016 * go * (1 - run), mix(0.915, 0.872 - run * 0.03, go) - low * 0.25 + bob + breath * 0.003 * (1 - go) - this.squat, low * 0.06);
-    const accel = cl(this.push.dot(fwd) * 0.016, -0.22, 0.24), tip = cl(-this.turning * v * 0.011, -0.24, 0.24);
-    const lean = 0.03 + go * 0.05 + run * 0.17 + low * 0.5 + accel + this.squat * 1.3;
-    const twist = (reach[0] - reach[1]) * 0.5 * go;
-    p.hipTurn.set(lean * 0.45, -twist * (0.13 + run * 0.1) * uz, tip * 0.7);
-    p.chestTurn.set(lean + breath * 0.008, twist * (0.15 + run * 0.16) * uz, tip);
-    p.headTurn.set(lean * 0.22, 0, tip * 0.3);
+    still.footPitch.set(-low * 0.35, 0, 0);
+    // How bent forward the arms and chest are when sneaking: keep them in close.
+    if (low > 0.01) for (const i of [0, 1]) p.hand[i].lerp(new Vector3(sd(i) * 0.27, p.hand[i].y - 0.02, p.hand[i].z * 0.8 - 0.1), low * 0.7);
+    for (const i of [0, 1]) {
+      const f = p.foot[i], side = f.x, z = f.z * stretch;
+      f.set(side + -z * dx, f.y * (0.6 + 0.4 * Math.min(1, stretch)), z * dz);
+    }
+    const fast = cl((v - CLIPS.run.speed) / 2) * up;
+    each(p, still, 1 - go);
 
-    for (const i of [0, 1]) {
-      const s = sd(i), swing = reach[1 - i] * uz * go, f = (swing + 1) / 2;
-      // Arms swing against the legs: loose when walking, bent hard when running.
-      const loose = new Vector3(s * 0.24, 0.855, -swing * 0.2 - 0.03), hard = new Vector3(s * mix(0.27, 0.13, f), mix(0.98, 1.24, f), mix(0.2, -0.36, f));
-      const jog = sm((v - 1.5) / 2.2);
-      p.hand[i].copy(loose).lerp(hard, jog * (0.62 + run * 0.38));
-      if (low) p.hand[i].lerp(new Vector3(s * 0.2, 0.9 - swing * 0.03, -0.3 - swing * 0.1), 0.85);
-      p.hand[i].y += p.hip.y - 0.9 + breath * 0.004;
-      p.hand[i].z -= lean * 0.38;
-      p.elbow[i].set(s * 0.35, -0.25, 1);
-    }
+    // Lean into speeding up, slowing down and turning.
+    const accel = cl(this.push.dot(fwd) * 0.013, -0.18, 0.2), tip = cl(-this.turning * v * 0.011, -0.22, 0.22), lean = accel + this.squat * 1.3 + fast * 0.1;
+    p.hip.y -= this.squat;
+    p.hipTurn.x += lean * 0.45; p.chestTurn.x += lean; p.headTurn.x += lean * 0.25;
+    p.hipTurn.z += tip * 0.7; p.chestTurn.z += tip; p.headTurn.z += tip * 0.3;
+    for (const i of [0, 1]) { p.hand[i].y -= this.squat; p.hand[i].z -= lean * 0.38; p.curl[i] = 0.25 + toJog * up * 0.3; }
     if (m.aiming) {
       p.hand[0].set(-0.06, p.hip.y + 0.42, -0.44); p.hand[1].set(0.12, p.hip.y + 0.38, -0.34);
       p.chestTurn.y -= 0.3;
@@ -173,12 +188,15 @@ export class Poser {
     let drop = 0;
     for (const i of [0, 1]) {
       const w = p.foot[i].clone().applyAxisAngle(UP, m.heading).add(m.at), g = env.ground(w.x, m.at.y + 0.5, w.z);
-      const d = g === null ? 0 : cl(g - m.at.y, -0.42, 0.42);
+      // Past an edge the foot stays level instead of reaching for a floor far below.
+      const d = g === null || g < m.at.y - 0.45 ? 0 : Math.min(0.42, g - m.at.y);
       p.foot[i].y += d;
       drop = Math.min(drop, d);
     }
-    p.hip.y += drop * 0.85;
-    for (const i of [0, 1]) p.hand[i].y += drop * 0.85;
+    this.sink += (drop - this.sink) * (this.settled ? 1 - Math.exp(-16 * dt) : 1);
+    this.settled = true;
+    p.hip.y += this.sink * 0.85;
+    for (const i of [0, 1]) p.hand[i].y += this.sink * 0.85;
   }
 
   private tuck(p: Pose, t: number) {
@@ -206,9 +224,17 @@ export class Poser {
   private grip(p: Pose, i: number, at: Vector3, amount = 1) {
     p.hand[i].copy(at);
     p.aim[i] = amount;
-    p.aimDir[i].set(0, 0.25, -1);
-    p.aimPalm[i].set(0, -1, -0.25);
-    p.elbow[i].set(sd(i) * 0.55, -1, 0.35);
+    p.elbow[i].set(sd(i) * 0.4, -1, 0.35);
+  }
+
+  /** A hand on an edge. `over` 0 hangs from hooked fingers with the wrist in line
+   *  with the arm; 1 presses down with a flat palm on top. `edge` is the lip. */
+  private edgeHand(p: Pose, i: number, x: number, edge: Vector3, over: number, lift = 0) {
+    const s = sd(i), arc = Math.sin(Math.PI * over) * 0.03;
+    this.grip(p, i, new Vector3(x, edge.y + mix(-0.085, 0.045, over) + arc + lift * 0.09, edge.z + mix(0.045, -0.035, over) + arc + lift * 0.05));
+    p.aimDir[i].set(-s * mix(0.06, 0.4, over), mix(1, 0.12, over), mix(-0.22, -1, over)).normalize();
+    p.aimPalm[i].set(0, mix(-0.22, -1, over), mix(-1, -0.12, over)).normalize();
+    p.curl[i] = mix(0.62, 0.06, over) - lift * 0.3;
   }
 
   /** Sole of a foot pressed on the wall in front, if there is one there. */
@@ -222,66 +248,92 @@ export class Poser {
 
   private hang(p: Pose, m: Motion, env: Surroundings, local: (v: Vector3) => Vector3, right: Vector3, fwd: Vector3) {
     const e = local(m.ledge!), along = m.at.dot(right), breath = Math.sin(this.time * 2.1);
+    let reach = 0;
     for (const i of [0, 1]) {
       // Hands take turns moving along the lip.
-      const h = hold(along, 0.46, i * 0.5, sd(i) * 0.19, (v) => v);
-      this.grip(p, i, new Vector3(h.at - along, e.y + 0.012 + h.swing * 0.06, e.z + 0.02 + h.swing * 0.05));
-      const f = hold(along, 0.46, i * 0.5 + 0.25, sd(i) * 0.13, (v) => v);
+      const h = hold(along, 0.46, i * 0.5, sd(i) * 0.2, (v) => v);
+      this.edgeHand(p, i, h.at - along, e, 0, h.swing);
+      reach += (h.at - along) * 0.5;
+      const f = hold(along, 0.46, i * 0.5 + 0.25, sd(i) * 0.12, (v) => v);
       this.brace(p, i, m, env, fwd, f.at - along, HANG_FOOT[i] + f.swing * 0.06, f.swing);
     }
-    // The body hangs long and close to the wall and swings a little with each reach.
-    const sway = this.shimmy += (cl(m.at.dot(right) - this.lastAlong, -0.03, 0.03) * 4 - this.shimmy) * 0.12;
+    // The body hangs long from the arms and swings a little with each reach.
+    const sway = this.shimmy += (cl(along - this.lastAlong, -0.03, 0.03) * 4 - this.shimmy) * 0.12;
     this.lastAlong = along;
-    p.hip.set(Math.sin(this.time * 1.3) * 0.008 - sway * 0.5, 0.94 + breath * 0.006, -0.015);
-    p.hipTurn.set(-0.12, 0, sway); p.chestTurn.set(0.04 + breath * 0.012, 0, sway * 0.4); p.headTurn.x = -0.3;
+    p.hip.set(reach * 0.4 + Math.sin(this.time * 1.3) * 0.01 - sway * 0.6, 0.925 + breath * 0.006, 0.0);
+    p.hipTurn.set(-0.1, reach * 0.5, sway + reach * 0.5); p.chestTurn.set(0.05 + breath * 0.012, reach * 0.3, sway * 0.4 - reach * 0.5); p.headTurn.set(-0.28, reach * 0.8, 0);
   }
 
   private climb(p: Pose, m: Motion) {
     const y = m.at.y, stride = 0.64, snap = m.rung ? (v: number) => Math.round((v - 0.3) / m.rung) * m.rung + 0.3 : (v: number) => v;
     for (const i of [0, 1]) {
-      const h = hold(y, stride, i * 0.5, 1.6, snap), f = hold(y, stride, i * 0.5 + 0.5, 0.4, snap);
-      this.grip(p, i, new Vector3(sd(i) * (m.rung ? 0.15 : 0.2), h.at - y, -0.29 + h.swing * 0.12));
-      p.aimPalm[i].set(0, -0.3, -1); p.aimDir[i].set(0, 1, -0.45);
-      p.foot[i].set(sd(i) * (m.rung ? 0.12 : 0.15), Math.max(0, f.at - y) + 0.01, -0.19 + f.swing * 0.12);
-      if (i) p.footPitch.y = 0.12; else p.footPitch.x = 0.12;
-      p.knee[i].set(sd(i) * 0.55, 0.1, -1);
+      // As recorded: a foot steps up, then the hand on the same side reaches.
+      const h = hold(y, stride, i * 0.5, 1.42, snap), f = hold(y, stride, i * 0.5 + 0.28, 0.36, snap);
+      this.grip(p, i, new Vector3(sd(i) * (m.rung ? 0.17 : 0.21), h.at - y - 0.03, -0.27 + h.swing * 0.09));
+      p.aimPalm[i].set(-sd(i) * 0.15, -0.35, -1).normalize(); p.aimDir[i].set(-sd(i) * 0.12, 1, -0.55).normalize();
+      p.curl[i] = 0.95 - h.swing * 0.6;
+      p.elbow[i].set(sd(i) * 0.45, -1, 0.3);
+      p.foot[i].set(sd(i) * (m.rung ? 0.1 : 0.14), Math.max(0, f.at - y) + 0.01 + f.swing * 0.03, -0.16 + f.swing * 0.12);
+      const pt = -0.12 - f.swing * 0.25;
+      if (i) p.footPitch.y = pt; else p.footPitch.x = pt;
+      p.knee[i].set(sd(i) * 0.3, 0.1, -1);
     }
-    // Weight shifts from side to side with each pull.
-    const c = Math.cos(TAU * (y / stride - 0.33));
-    p.hip.set(c * 0.035, 0.945, 0.05);
-    p.hipTurn.set(0.02, 0, c * 0.09); p.chestTurn.set(0.1, c * 0.1, -c * 0.07); p.headTurn.x = -0.25;
+    // Hips swing over the standing leg and turn towards the one that lifts.
+    const c = Math.cos(TAU * (y / stride + 0.28 - 0.83)), push = Math.sin(2 * TAU * (y / stride) + 0.6);
+    p.hip.set(c * 0.045, 0.92 + push * 0.022, 0.1);
+    p.hipTurn.set(0.1, c * 0.24, c * 0.07); p.chestTurn.set(0.33 + push * 0.03, c * 0.1, -c * 0.04); p.headTurn.set(-0.12, 0, 0);
   }
 
-  /** Over an edge, up or down: pull, press, one knee up, then stand. */
+  /** Over an edge, up or down. The poses follow a recording of someone climbing
+   *  off a ledge, played backwards, with a pull-up in front of it. */
   private mantle(p: Pose, m: Motion, env: Surroundings, local: (v: Vector3) => Vector3, fwd: Vector3) {
     const e = local(m.ledge ?? m.at.clone().addScaledVector(fwd, 0.35)), h = e.y;
-    const crouch = m.fromGround && m.clip === 'mantle' ? Math.sin(Math.PI * cl(m.t / 0.24)) * 0.16 : 0;
-    // `over` runs from arms straight (0) to standing on top (1).
-    const over = cl(1 - h / 1.9), done = sm((m.t - 0.78) / 0.3);
-    // The chest goes over the edge first and low, the hips follow close to the wall.
-    const bent = sm((1.5 - h) / 0.45) * (1 - sm((0.55 - h) / 0.6) * 0.75) * (1 - done), close = sm((1.75 - h) / 0.4) * sm((h - 0.25) / 0.4);
-    const pull = sm((1.95 - h) / 0.3) * sm((h - 1.1) / 0.4);
-    p.hip.set(pull * 0.02, 0.94 - bent * 0.06 - sm((0.5 - h) / 0.5) * 0.2 * (1 - done) - crouch, -0.015 - close * 0.07 + bent * 0.05);
-    p.hipTurn.set(-0.12 * (1 - over) + bent * 0.5 + crouch, bent * 0.12, -bent * 0.1);
-    p.chestTurn.set(0.06 + bent * 1.12 + crouch * 1.5, bent * 0.1, pull * 0.05);
-    p.headTurn.x = -0.3 + over * 0.4 + bent * 0.25;
-    const letGo = sm((0.34 - h) / 0.3);
+    const u = cl((HIGH - h) / HIGH) * 0.75 + cl((e.z + 0.34) / 0.62) * 0.25;
+    let k = 0;
+    while (k < OVER.length - 2 && u > OVER[k + 1][0]) k++;
+    const f = cl((u - OVER[k][0]) / (OVER[k + 1][0] - OVER[k][0]));
+    // A smooth curve through the key poses, so nothing stops at each one.
+    const q = (c: number) => {
+      const K = (n: number) => OVER[cl(n, 0, OVER.length - 1)], a = K(k), b = K(k + 1), w = b[0] - a[0];
+      const slope = (n: number) => { const l = K(n - 1), r = K(n + 1), d0 = n > 0 ? (K(n)[c] - l[c]) / (K(n)[0] - l[0]) : 0, d1 = n < OVER.length - 1 ? (r[c] - K(n)[c]) / (r[0] - K(n)[0]) : 0; return d0 * d1 <= 0 ? 0 : (2 * d0 * d1) / (d0 + d1); };
+      const f2 = f * f, f3 = f2 * f;
+      return a[c] * (2 * f3 - 3 * f2 + 1) + slope(k) * w * (f3 - 2 * f2 + f) + b[c] * (3 * f2 - 2 * f3) + slope(k + 1) * w * (f3 - f2);
+    };
+    const end = sm((u - 0.8) / 0.2), rel = (x: number, y: number, z: number) => new Vector3(x, h + y, e.z + z);
+    p.hip.copy(rel(q(1), q(2), q(3))).lerp(new Vector3(0, 0.915, 0), end);
+    p.hipTurn.set(q(4), q(5), q(6)); p.chestTurn.set(q(7), q(5) * 0.5, -q(6) * 0.4); p.headTurn.set(q(8), 0, 0);
+    // Feet: first walking up the wall, then the right one steps on top, then the left.
+    const wall = 1 - sm((u - 0.2) / 0.14);
     for (const i of [0, 1]) {
-      this.grip(p, i, new Vector3(sd(i) * 0.2, h + 0.012, e.z + 0.015), 1 - letGo);
-      // Pressing down: elbows go back and up.
-      if (h < 1.2) p.elbow[i].set(sd(i) * 0.6, mix(-1, 0.5, sm((1.2 - h) / 0.4)), 0.9);
-      p.hand[i].lerp(new Vector3(sd(i) * 0.27, 0.72, -0.2), letGo);
-      const step = hold(h * -1, 0.55, i * 0.5, 0, (v) => v);
-      this.brace(p, i, m, env, fwd, sd(i) * 0.12, HANG_FOOT[i] + 0.06 * over + (step.at + h) * 0.45, step.swing);
+      const c = 9 + i * 3, foot = rel(sd(i) * 0.11 + (i ? q(15) : 0), q(c), q(c + 1)), pitch = q(c + 2);
+      const step = hold(-h, 0.62, i * 0.5, 0, (v) => v);
+      this.brace(p, i, m, env, fwd, sd(i) * 0.11, HANG_FOOT[i] + (step.at + h) * 0.4, step.swing);
+      p.foot[i].lerp(foot, 1 - wall).lerp(new Vector3(sd(i) * 0.1, 0, i ? -0.04 : 0.07), end);
+      const was = i ? p.footPitch.y : p.footPitch.x, pt = mix(was, pitch, 1 - wall) * (1 - end);
+      if (i) p.footPitch.y = pt; else p.footPitch.x = pt;
+      p.knee[i].set(sd(i) * mix(0.35, i ? 0.55 : 0.2, 1 - wall), 0.15, -1);
     }
-    const lead = sm((0.98 - h) / 0.34), top = new Vector3(0.12, h + Math.sin(Math.PI * lead) * 0.08, e.z - 0.2);
-    p.foot[1].lerp(top, lead);
-    p.footPitch.y = mix(p.footPitch.y, 0, lead);
-    p.knee[1].set(0.35, 0.3, -1);
-    const trail = sm((0.16 - h) / 0.16);
-    p.foot[0].lerp(new Vector3(-0.11, Math.max(0, h) + Math.sin(Math.PI * trail) * 0.12, Math.min(0.12, e.z + 0.02)), trail);
-    p.footPitch.x = mix(p.footPitch.x, -0.35 * (1 - done), trail);
-    if (crouch > 0.01) for (const i of [0, 1]) if (h > 1) { p.foot[i].set(sd(i) * 0.12, 0, i ? -0.03 : 0.06); if (i) p.footPitch.y = 0; else p.footPitch.x = 0; }
+    // Hands: hooked, then palms flat on top as the shoulders come over, then free.
+    const over = sm((u - 0.2) / 0.1);
+    for (const i of [0, 1]) {
+      const off = sm((u - (i ? 0.7 : 0.62)) / 0.16);
+      this.edgeHand(p, i, sd(i) * mix(0.2, 0.3, over), e, over);
+      // Elbows stay close to the ribs and swing back, then up, as the weight comes over.
+      const press = sm((u - 0.27) / 0.12);
+      p.elbow[i].set(sd(i) * mix(0.3, 0.22, over), mix(-1, 0.35, press), mix(0.35, 1, over));
+      p.hand[i].lerp(new Vector3(sd(i) * 0.26, mix(p.hip.y - 0.02, 0.86, end), p.hip.z - 0.16 * (1 - end)), off);
+      p.aim[i] = 1 - off; p.curl[i] = mix(p.curl[i], 0.28, off);
+      p.elbow[i].lerp(new Vector3(sd(i) * 0.35, -0.2, 1), off);
+    }
+    if (m.fromGround && m.clip === 'mantle') {
+      // A dip of the knees before springing up.
+      const dip = Math.sin(Math.PI * cl(m.t / 0.2)), stay = 1 - sm((m.t - 0.1) / 0.14);
+      if (stay > 0) {
+        const s = newPose(); s.hip.y = 0.91 - dip * 0.16; s.hipTurn.x = dip * 0.3; s.chestTurn.x = 0.05 + dip * 0.4;
+        for (const i of [0, 1]) { s.hand[i].copy(p.hand[i]).lerp(new Vector3(sd(i) * 0.24, 1.05, -0.2), 0.7); s.foot[i].z = i ? -0.05 : 0.08; s.elbow[i].copy(p.elbow[i]); s.aim[i] = p.aim[i]; s.aimDir[i].copy(p.aimDir[i]); s.aimPalm[i].copy(p.aimPalm[i]); }
+        each(p, s, stay);
+      }
+    }
   }
 
   /** Crouch, spring and catch; or push off one lip to reach the next. */
@@ -292,7 +344,7 @@ export class Poser {
       p.hip.set(0, 0.92 - dip * 0.24, 0.02); p.hipTurn.x = dip * 0.35; p.chestTurn.x = 0.08 + dip * 0.55; p.headTurn.x = -0.3;
       for (const i of [0, 1]) {
         const s = sm((t - 0.22 - i * 0.04) / 0.42), ready = new Vector3(sd(i) * 0.28, 0.72, 0.24);
-        this.grip(p, i, ready.lerp(new Vector3(sd(i) * 0.19, to.y + 0.012, to.z + 0.02), s), s);
+        this.edgeHand(p, i, sd(i) * 0.2, to, 0); p.hand[i].copy(ready.lerp(p.hand[i], s)); p.aim[i] = s;
         const kick = sm((t - 0.36 - i * 0.12) / 0.3);
         this.brace(p, i, m, env, fwd, sd(i) * 0.12, HANG_FOOT[i]);
         p.foot[i].lerp(new Vector3(sd(i) * 0.11, 0, 0.02 + (1 - i) * 0.05), 1 - kick);
@@ -304,9 +356,8 @@ export class Poser {
     const from = m.fromLedge ? local(m.fromLedge) : null, pull = Math.sin(Math.PI * cl(t / 0.7));
     p.hip.set(0, 0.95 - pull * 0.05, 0.06); p.hipTurn.x = pull * 0.2; p.chestTurn.x = 0.1 + pull * 0.2; p.headTurn.x = -0.4;
     for (const i of [0, 1]) {
-      const s = sm((t - 0.36 - i * 0.12) / 0.4), hand = new Vector3(sd(i) * 0.19, to.y + 0.012, to.z + 0.02);
-      if (from) hand.lerpVectors(new Vector3(sd(i) * 0.19, from.y + 0.012, from.z + 0.02), hand, s).add(new Vector3(0, 0, Math.sin(Math.PI * s) * 0.1));
-      this.grip(p, i, hand);
+      const s = sm((t - 0.36 - i * 0.12) / 0.4);
+      this.edgeHand(p, i, sd(i) * 0.2, from ? new Vector3().lerpVectors(from, to, s) : to, 0, Math.sin(Math.PI * s));
       const st = hold(m.at.y, 0.7, i * 0.5, 0, (v) => v);
       this.brace(p, i, m, env, fwd, sd(i) * 0.13, Math.max(0, HANG_FOOT[i] + (st.at - m.at.y) * 0.5), st.swing);
     }
@@ -321,10 +372,21 @@ export class Poser {
     p.hand[0].set(-0.32, 1.02, -0.12).lerp(new Vector3(-0.26, e.y + 0.03, cl(e.z - 0.12, -0.6, 0.5)), plant);
     p.aim[0] = plant; p.aimDir[0].set(-0.3, 0, -1); p.aimPalm[0].set(0, -1, 0);
     p.elbow[0].set(-1, 0.1, 0.5);
-    p.hand[1].set(0.42, 1.14, -0.05);
+    p.hand[1].set(0.36, 1.0, -0.12);
+    p.curl[0] = 0.28 - plant * 0.2;
     const kick = sm(t / 0.45), land = sm((t - 0.55) / 0.45);
     p.foot[0].set(-0.08, 0.08, 0.34).lerp(new Vector3(0.12, 0.46, -0.16), kick).lerp(new Vector3(-0.1, 0.06, 0.12), land);
     p.foot[1].set(0.12, 0.12, 0.1).lerp(new Vector3(0.34, 0.5, -0.38), kick).lerp(new Vector3(0.1, 0.02, -0.34), land);
     p.footPitch.set(-0.5 + land * 0.2, -0.1, 0);
+  }
+}
+
+/** Move one pose towards another. */
+function each(p: Pose, to: Pose, k: number) {
+  if (k <= 0) return;
+  for (const key of Object.keys(p) as (keyof Pose)[]) {
+    const a = p[key], b = to[key];
+    if (a instanceof Vector3) a.lerp(b as Vector3, k);
+    else a.forEach((v, i) => { if (v instanceof Vector3) v.lerp((b as Vector3[])[i], k); else (a as number[])[i] = mix(v as number, (b as number[])[i], k); });
   }
 }

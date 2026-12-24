@@ -42,8 +42,8 @@ export function compileMap(map: MapDef): { solids: Solid[]; climbs: Climb[] } {
   for (const h of map.houses) {
     const [x0, x1] = h.x, [z0, z1] = h.z, o = overhangOf(h);
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const wall = h.wall ?? 'plaster';
-    box(cx, 0, cz, x1 - x0, h.h - 0.25, z1 - z0, wall);
+    const wall = h.brutal ? 'concrete' : h.wall ?? 'plaster';
+    box(cx, 0, cz, x1 - x0, h.h - 0.25, z1 - z0, wall, { visible: !h.brutal });
     if (h.roof === 'flat') {
       box(cx, h.h - 0.25, cz, x1 - x0 + 2 * o, 0.25, z1 - z0 + 2 * o, 'stone');
       continue;
@@ -55,7 +55,7 @@ export function compileMap(map: MapDef): { solids: Solid[]; climbs: Climb[] } {
     for (const y of [h.h - 0.25, h.h]) p.push(new Vector3(X0, y, Z0), new Vector3(X1, y, Z0), new Vector3(X1, y, Z1), new Vector3(X0, y, Z1));
     if (h.roof === 'x') p.push(new Vector3(X0, top, cz), new Vector3(X1, top, cz));
     else p.push(new Vector3(cx, top, Z0), new Vector3(cx, top, Z1));
-    solids.push({ kind: 'roof', points: p, ridge: h.roof, mat: 'roof', grab: true, visible: true });
+    solids.push({ kind: 'roof', points: p, ridge: h.roof, mat: h.brutal ? 'slate' : 'roof', grab: true, visible: true });
   }
 
   /** A point on a house wall, pushed out by `out` metres. */
@@ -71,7 +71,7 @@ export function compileMap(map: MapDef): { solids: Solid[]; climbs: Climb[] } {
     const [lo, hi] = ew ? h.z : h.x;
     const from = t.from ?? lo, to = t.to ?? hi;
     const c = onSide(h, t.side, (from + to) / 2, o / 2);
-    box(c.x, t.y - 0.22, c.z, ew ? o : to - from, 0.22, ew ? to - from : o, 'timber');
+    box(c.x, t.y - 0.22, c.z, ew ? o : to - from, 0.22, ew ? to - from : o, h.brutal ? 'edge' : 'timber');
   }
 
   for (const c of map.climbs) {
@@ -102,7 +102,7 @@ export function compileMap(map: MapDef): { solids: Solid[]; climbs: Climb[] } {
   }
 
   for (const b of map.boxes)
-    box(...b.at, ...b.size, b.mat, { yaw: b.yaw, grab: !b.noGrab, visible: !b.hidden });
+    box(...b.at, ...b.size, b.mat, { yaw: b.yaw, grab: !b.noGrab, visible: !b.hidden && !b.face });
 
   return { solids, climbs };
 }

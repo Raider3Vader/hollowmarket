@@ -75,7 +75,7 @@ describe('parkour', () => {
     s.at(-10.4, 0, 4, W);
     s.run(1, { act: true });
     expect(s.player.pos.y).toBeCloseTo(1.1, 1);
-    s.run(1.6, { act: true });
+    s.run(1.9, { act: true });
     expect(s.player.pos.y).toBeCloseTo(3.2, 1);
     s.at(-12.1, 3.3, 8, E).run(1, { act: true });
     expect(s.player.state).toBe('hang');
@@ -89,7 +89,7 @@ describe('parkour', () => {
     expect(s.player.state).toBe('hang');
     s.run(0.9, { act: true });
     expect(s.player.state).toBe('hang');
-    s.run(1.2, { act: true });
+    s.run(1.6, { act: true });
     expect(s.player.pos.y).toBeGreaterThan(5.1);
     expect(s.player.state).toBe('ground');
   });

@@ -36,8 +36,8 @@ export const MOVE = {
   hangGap: 0.34,
   hopReach: 2.65,
   shimmySpeed: 1.25,
-  climbUp: 1.9,
-  climbDown: 2.8,
+  climbUp: 1.35,
+  climbDown: 1.9,
   leapAway: 5.2,
   leapUp: 4.9,
 };

@@ -1,7 +1,7 @@
 import type { BoxDef, MapDef } from './types';
 
-const crate = (x: number, z: number, s = 1.1, y = 0, yaw = 0): BoxDef => ({ at: [x, y, z], size: [s, s, s], mat: 'wood', yaw });
-const chimney = (x: number, z: number, y: number, h: number): BoxDef => ({ at: [x, y, z], size: [0.8, h, 0.8], mat: 'stone' });
+const crate = (x: number, z: number, s = 1.1, y = 0, yaw = 0, mat: BoxDef['mat'] = 'wood'): BoxDef => ({ at: [x, y, z], size: [s, s, s], mat, yaw });
+const chimney = (x: number, z: number, y: number, h: number, mat: BoxDef['mat'] = 'stone'): BoxDef => ({ at: [x, y, z], size: [0.8, h, 0.8], mat });
 
 const stall = (x: number, z: number): BoxDef[] => [
   { at: [x, 0, z], size: [2.4, 0.95, 0.8], mat: 'wood' },
@@ -16,7 +16,7 @@ const grave = (x: number, z: number, yaw: number): BoxDef => ({ at: [x, 0, z], s
 const townWall = (): BoxDef[] => {
   const out: BoxDef[] = [];
   for (const [x, z, w, d] of [[0, -34, 70, 2], [0, 34, 70, 2], [-34, 0, 2, 70], [34, 0, 2, 70]]) {
-    out.push({ at: [x, 0, z], size: [w, 11, d], mat: 'stone', noGrab: true });
+    out.push({ at: [x, 0, z], size: [w, 11, d], mat: z > 0 ? 'concrete' : 'stone', noGrab: true, face: z > 0 ? { side: 'n', kind: 'wall' } : undefined });
     out.push({ at: [x, 11, z], size: [w, 30, d], mat: 'stone', noGrab: true, hidden: true });
   }
   return out;
@@ -27,20 +27,20 @@ export const hollowmarket: MapDef = {
   name: 'The market quarter',
   spawn: { at: [0, 0, 29], yaw: 0 },
   extent: 33,
-  sky: { top: '#59636c', horizon: '#a3a7a5', fog: '#8d9393', fogDensity: 0.0135, sun: '#ffe9cc', sunDir: [-0.55, 0.75, 0.42] },
+  sky: { top: '#59636c', horizon: '#a3a7a5', fog: '#8d9393', fogDensity: 0.0135, sun: '#f3eee6', sunDir: [-0.55, 0.75, 0.42] },
 
   houses: [
     // South-west: tight alleys (1.6 m and 1.2 m) behind the main street.
-    { id: 'S1', x: [-10, -3], z: [10, 17], h: 5.2, roof: 'z' },
-    { id: 'S2', x: [-10, -3], z: [19, 29], h: 4.6, roof: 'z' },
+    { id: 'S1', x: [-10, -3], z: [10, 17], h: 5.2, roof: 'z', brutal: true },
+    { id: 'S2', x: [-10, -3], z: [19, 29], h: 4.6, roof: 'z', brutal: true },
     { id: 'S3', x: [-20, -11.6], z: [12, 20], h: 5.4, roof: 'x', overhang: 0.15 },
     { id: 'S4', x: [-20, -11.6], z: [21.2, 29], h: 4.2, roof: 'x', overhang: 0.15 },
     { id: 'S5', x: [-30, -22], z: [4, 14], h: 6, roof: 'z' },
     { id: 'S6', x: [-30, -22], z: [16, 29], h: 4.8, roof: 'z' },
     { id: 'S7', x: [-20, -12], z: [2, 10], h: 3.2, roof: 'flat', wall: 'stone' },
     // South-east: the tavern and its yard.
-    { id: 'E1', x: [3, 13], z: [10, 19], h: 5.2, roof: 'z' },
-    { id: 'E2', x: [3, 11], z: [21, 29], h: 4.8, roof: 'x' },
+    { id: 'E1', x: [3, 13], z: [10, 19], h: 5.2, roof: 'z', brutal: true },
+    { id: 'E2', x: [3, 11], z: [21, 29], h: 4.8, roof: 'x', brutal: true },
     { id: 'E4', x: [15, 24], z: [10, 18], h: 5.6, roof: 'z' },
     { id: 'E5', x: [13, 22], z: [21, 29], h: 4.4, roof: 'z' },
     { id: 'E6', x: [26, 30], z: [10, 29], h: 3.4, roof: 'flat', wall: 'stone' },
@@ -87,15 +87,19 @@ export const hollowmarket: MapDef = {
 
   stairs: [{ x: [-28, -21.6], z: [-24, -22.5], h: 4, up: 'w' }],
 
+  // The main street, from the gate to the market, and the alleys off it.
+  paving: [[-3, 10, 3, 33], [-10, 17, -3, 19], [3, 19, 13, 21], [-12, 29, -3, 33], [3, 29, 13, 33]],
+  lines: [[-1.9, 11, -1.9, 32], [0, 30.9, 0, 32.6]],
+
   boxes: [
     ...townWall(),
     // Main gate, shut.
-    { at: [0, 0, 32.95], size: [4.4, 4.2, 0.2], mat: 'timber', noGrab: true },
+    { at: [0, 0, 32.95], size: [4.4, 4.2, 0.2], mat: 'steel', noGrab: true, face: { side: 'n', kind: 'gate' } },
 
     { at: [-29, 0, -23.25], size: [2, 4, 1.5], mat: 'stone' }, // landing at the top of the stairs
 
     // Ways across at roof height.
-    { at: [0, 4.95, 14], size: [5.4, 0.25, 0.4], mat: 'timber' },
+    { at: [0, 4.95, 14], size: [5.4, 0.25, 0.4], mat: 'edge' },
     { at: [-16.2, 2.7, -0.5], size: [1.6, 0.5, 5], mat: 'stone' },
     { at: [14, 2.7, 14.5], size: [2, 2.5, 3], mat: 'plaster' },
     { at: [23.85, 3.25, 25], size: [3.7, 0.15, 0.6], mat: 'wood' },
@@ -118,14 +122,14 @@ export const hollowmarket: MapDef = {
     crate(-11.4, 4), crate(-11.4, 5.15, 0.8),
     crate(24.8, 20), crate(24.9, 21.2, 0.8, 0, 12),
     crate(-4, -10.3), crate(14, -10.8),
-    crate(-2.2, 24, 0.9, 0, 10), crate(2.3, 27, 1), crate(2.35, 25.9, 0.7),
+    crate(-2.2, 24, 0.9, 0, 10, 'steel'), crate(2.3, 27, 1, 0, 0, 'steel'), crate(2.35, 25.9, 0.7, 0, 0, 'steel'),
     crate(-20.5, -22, 0.9), crate(8, -13, 1.1, 0, 20), crate(9.2, -13.2, 0.8, 0, -8),
-    { at: [1.4, 0, 19.5], size: [1.3, 0.8, 2.6], mat: 'wood', yaw: 14 },
+    { at: [1.4, 0, 19.5], size: [1.3, 0.8, 2.6], mat: 'steel', yaw: 14 },
     { at: [-24, 0, 0], size: [2.6, 0.8, 1.3], mat: 'wood', yaw: -9 },
 
     // Chimneys.
-    chimney(-8, 12.5, 5, 3.4), chimney(-5, 26, 4.5, 3.2), chimney(-17.5, 14, 5.3, 3.4),
-    chimney(-27.5, 9, 6, 3.6), chimney(10.5, 12, 5.2, 3.6), chimney(17, 16, 5.6, 3.4),
+    chimney(-8, 12.5, 5, 3.4, 'slab'), chimney(-5, 26, 4.5, 3.2, 'slab'), chimney(-17.5, 14, 5.3, 3.4),
+    chimney(-27.5, 9, 6, 3.6), chimney(10.5, 12, 5.2, 3.6, 'slab'), chimney(17, 16, 5.6, 3.4),
     chimney(27, 26, 3, 1.9), chimney(18, 0, 5.6, 3.4), chimney(-12, -10, 5.4, 3), chimney(-16.5, -16, 6.4, 3.2),
     chimney(-15, -28.5, 3.8, 1.9),
 

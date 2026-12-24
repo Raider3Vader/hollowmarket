@@ -9,6 +9,7 @@ export const TILE = 4;
 const BASE: Record<Mat, [number, number, number]> = {
   plaster: [141, 134, 120], stone: [112, 113, 111], timber: [72, 60, 50], roof: [78, 70, 67],
   ground: [94, 92, 87], wood: [110, 90, 68], vine: [66, 80, 54],
+  concrete: [122, 124, 127], slab: [66, 68, 72], steel: [74, 77, 82], slate: [60, 62, 67], edge: [158, 160, 163],
 };
 
 export function makeTexture(mat: Mat): CanvasTexture {
@@ -40,6 +41,19 @@ export function makeTexture(mat: Mat): CanvasTexture {
     for (let y = 0; y < 14; y++) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, ((y + 1) * SIZE) / 14 - 7, SIZE, 7); }
   }
   if (mat === 'wood' || mat === 'timber') blocks(12, 1, 3, 0.25, 0);
+  if (mat === 'concrete') {
+    // Marks left by the boards it was poured in, and the holes that held them.
+    const rows = 20, h = SIZE / rows;
+    for (let y = 0; y < rows; y++) { g.fillStyle = tone(0.965 + rnd() * 0.07); g.fillRect(0, y * h, SIZE, h); g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(0, y * h, SIZE, 1.5); }
+    for (const x of [64, 320]) for (const y of [51, 179, 307, 435]) { g.fillStyle = 'rgba(12,13,15,.55)'; g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill(); }
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * SIZE, y = rnd() * SIZE, l = 60 + rnd() * 200, f = g.createLinearGradient(0, y, 0, y + l);
+      f.addColorStop(0, `rgba(18,20,24,${0.03 + rnd() * 0.06})`); f.addColorStop(1, 'rgba(18,20,24,0)');
+      g.fillStyle = f; for (const wrap of [0, -SIZE]) g.fillRect(x, y + wrap, 2 + rnd() * 5, l);
+    }
+  }
+  if (mat === 'slab') blocks(3, 2, 4, 0.16, 0.37);
+  if (mat === 'slate') { for (let x = 0; x < 8; x++) { g.fillStyle = tone(0.9 + rnd() * 0.2); g.fillRect(x * 64, 0, 64, SIZE); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x * 64, 0, 3, SIZE); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x * 64 + 3, 0, 2, SIZE); } }
   if (mat === 'vine') for (let i = 0; i < 1600; i++) {
     g.fillStyle = tone(0.55 + rnd() * 0.85);
     g.beginPath();
@@ -47,10 +61,11 @@ export function makeTexture(mat: Mat): CanvasTexture {
     g.fill();
   }
   // Weathering.
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * SIZE, y = rnd() * SIZE, s = 20 + rnd() * 70, dark = rnd() < 0.6;
+  const calm = mat === 'concrete' || mat === 'edge' || mat === 'steel';
+  for (let i = 0; i < (calm ? 26 : 90); i++) {
+    const x = rnd() * SIZE, y = rnd() * SIZE, s = (20 + rnd() * 70) * (calm ? 1.9 : 1), dark = rnd() < 0.6;
     const f = g.createRadialGradient(x, y, 0, x, y, s);
-    f.addColorStop(0, dark ? 'rgba(20,22,24,.11)' : 'rgba(210,210,200,.07)');
+    f.addColorStop(0, dark ? calm ? 'rgba(20,22,24,.07)' : 'rgba(20,22,24,.11)' : 'rgba(210,210,200,.07)');
     f.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = f;
     g.fillRect(0, 0, SIZE, SIZE);

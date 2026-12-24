@@ -1,6 +1,6 @@
 # Credits
 
-The map, buildings, clothes and movement are made in code for this project. No outside sound is used yet. Record the source and licence of anything added here.
+The map, buildings and clothes are made in code for this project. No outside sound is used yet. Record the source and licence of anything added here.
 
 ## People
 
@@ -27,6 +27,12 @@ The body, hands and boots are from the [Microsoft Rocketbox avatar library](http
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+## Movement
+
+Walking, jogging, running and sneaking are converted from recordings 07_01, 35_17, 16_45 and 17_03 of the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), in the [BVH version](https://github.com/meshula/cmu-mocap) by Bruce Hahne. Climbing is posed after 13_33 and 81_14. Free to use, including in products that are sold, but the recordings may not be resold on their own.
+
+> The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 ## Cloth and leather
 
