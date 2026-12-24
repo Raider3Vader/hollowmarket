@@ -100,6 +100,7 @@ export function personMaterial(map: string | null, cape?: { color: string }) {
         // A little night sky caught on the edge, so black stays readable.
         float edge = pow(1. - abs(dot(normalize(vViewPosition), normal)), 4.);
         outgoingLight += vec3(.36, .37, .39) * edge * .10 * step(.001, vTint.a);
+        if (vTint.a < -.5) outgoingLight = vec3(0.);
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => (cape ? 'person-cape' : 'person');

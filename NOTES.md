@@ -67,5 +67,9 @@ Design source: Jake's "Assassin game handoff for Opus" (Dec 23, 2026). Build one
 - The coat has a dark lining at the neck, so you never look through it. The hood's shoulder cloth lies flat on the right, and the cape tucks under it on the left.
 - City layout is on pause. Jake chose "The Rings" with a big, uneven citadel, and has not picked a citadel yet. Quick pictures come from `tools/concepts/`.
 
-## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.5)
+## Done: alpha 0.1.6, a nose and empty eyes
+- Jake could not find the nose and wanted the eyes as a black void. The nose is now a ridged wedge standing off one broad lower face, as in his picture. The eyes are flat black that no light touches (`EYES` in `mask.ts`; a tint strength below zero in the shader).
+- Pale worn lines are drawn only on real folds, one side at a time, so flat joins do not show.
+
+## Next: alpha 0.2, first kill (after Jake's feedback on 0.1.6)
 One target with a routine, dagger takedown, dossier, hideout.

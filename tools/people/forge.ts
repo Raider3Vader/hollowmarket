@@ -60,9 +60,12 @@ async function make(_id: string) {
     gear.push(shell(arm, hide, (v) => Math.min(along(v) - 0.42, 0.98 - along(v)), { off: 0.0165, thick: 0.005, smooth: 14, split: 1 }));
     gear.push(shell(arm, hide, (v) => 0.045 - Math.abs(along(v) - 0.5), { off: 0.0205, thick: 0.004, smooth: 14, split: 2 }));
   }
+  // The coat's cut edge at the neck is always under the hood: keep it dark, so no light catches it through the opening.
+  const coat = gear[1];
+  for (let i = 0; i < count(coat); i++) if (coat.pos[i * 3 + 1] > 1.48 && Math.abs(coat.pos[i * 3]) < 0.115) { for (let c = 0; c < 3; c++) coat.tint[i * 4 + c] *= 0.2; coat.tint[i * 4 + 3] = 0; coat.surf[i * 4] = 1; coat.surf[i * 4 + 1] = 0.5; }
   // Under the hood there is only the mask, all the way round, and its throat guard.
   // The collar closes the space between that and the coat, below the hood.
-  gear.push(facetMask(), keep(collar({ ...wool, tint: '#161617' }, () => 0.84, 1.44), (_x, y) => y < 1.49));
+  gear.push(facetMask(), dye(keep(collar(wool, () => 0.84, 1.44), (_x, y) => y < 1.49), { tint: '#0d0d0e', rough: 1, metal: 0.5, kind: 0 }, 0));
   gear.push(lining(gear[1], (x, y, z) => y > 1.22 && Math.abs(x) < 0.25 && !(z < 0 && y < 1.43 && Math.abs(x) < 0.1)));
   const cowl = hood(new Surface([upper, top.parts.head, ...gear.slice(0, 2), facetMask(), collar(wool, (q) => { const left = Math.max(0, Math.sin(q - Math.PI)); return q < 6.2 ? 0.9 + 0.1 * Math.min(1, Math.max(0, (q - 2.3) / 0.9)) + 0.07 * left : 0.9; }, 0)]), wool, { deep: 0.012, tall: 0, flare: 1.4, slack: 1.025,
     // On the right it lies flat on the coat, so nobody can see in under it.

@@ -7,12 +7,14 @@ import { count, newPart, type Part } from './person';
 const U = 0.00062, EYE = 1.657, BACK = -0.012;
 const P: Record<string, [number, number, number]> = {
   T0: [0, 155, 0.08], T1: [45, 153, 0.075], T2: [98, 110, 0.052], T3: [122, 42, 0.036], F0: [0, 84, 0.113], F1: [52, 84, 0.102],
-  B0: [0, 22, 0.123], B1: [20, 12, 0.122], B2: [58, 40, 0.115], B3: [113, 34, 0.062], L1: [24, 0, 0.11], L2: [64, 14, 0.098], L3: [112, 10, 0.053],
-  E1: [27, -16, 0.107], E2: [62, -17, 0.098], E3: [110, 0, 0.053], n0: [0, 14, 0.128], n1: [17, 9, 0.128], n2: [24, -78, 0.141], n3: [0, -78, 0.142], n4: [30, -80, 0.107], n5: [0, -85, 0.109],
-  K1: [66, -68, 0.095], K2: [42, -190, 0.081], C0: [0, -192, 0.085], C1: [38, -206, 0.05], C2: [0, -208, 0.055],
-  O1: [115, -8, 0.06], O2: [68, -62, 0.103], O3: [46, -186, 0.088], J1: [93, -150, 0.05], J2: [121, -70, 0.036], J3: [126, -8, 0.036],
-  o1: [115, -8, 0.05], o2: [68, -62, 0.093], o3: [46, -186, 0.078], I1: [116, -34, 0.059], I2: [82, -76, 0.0945], I3: [62, -172, 0.081], I4: [91, -144, 0.0555], I5: [118, -72, 0.043],
-  i1: [116, -34, 0.053], i2: [82, -76, 0.088], i3: [62, -172, 0.075],
+  B0: [0, 22, 0.123], B1: [20, 12, 0.122], B2: [58, 40, 0.115], B3: [113, 34, 0.062], L1: [24, 0, 0.1125], L2: [64, 14, 0.098], L3: [112, 10, 0.053],
+  E1: [27, -18, 0.1155], E2: [62, -23, 0.1055], E3: [110, -2, 0.053],
+  // The nose: a ridge down the middle, two faces turned away from it, steep sides and a flat underside.
+  n0: [0, 16, 0.1285], n1: [12, 8, 0.1235], n2: [21, -88, 0.134], n3: [0, -92, 0.147], n4: [29, -92, 0.1115], n5: [0, -98, 0.1175],
+  K1: [66, -68, 0.103], K2: [42, -190, 0.0985], C0: [0, -192, 0.109], C1: [38, -206, 0.07], C2: [0, -208, 0.075],
+  O1: [115, -8, 0.06], O2: [68, -62, 0.113], O3: [46, -186, 0.1085], J1: [93, -150, 0.048], J2: [121, -70, 0.036], J3: [126, -8, 0.036],
+  o1: [115, -8, 0.05], o2: [68, -62, 0.1005], o3: [46, -186, 0.096], I1: [116, -34, 0.0553], I2: [82, -76, 0.0918], I3: [62, -172, 0.092], I4: [91, -144, 0.0565], I5: [118, -72, 0.0426],
+  i1: [116, -34, 0.0498], i2: [82, -76, 0.0863], i3: [62, -172, 0.0865],
   Q1: [130, 44, 0], Q2: [133, -10, 0], Q3: [128, -70, 0], Q4: [102, -154, 0.008], Q5: [42, -212, 0.02], Q8: [0, -214, 0.025],
   // Over the crown, round the sides and under the jaw: there is no bare head.
   U0: [0, 212, 0.056], U1: [47, 206, 0.05], U2: [100, 152, 0.026], V0: [0, 246, 0.004], V1: [48, 238, 0.001], V2: [104, 176, -0.014],
@@ -29,6 +31,7 @@ const PLATES = ['T0 T1 F1 F0', 'F0 F1 B2', 'F0 B2 B1 B0', 'T1 T2 F1', 'F1 T2 B2'
   'T3 L3 B3', 'T3 Q1 L3', 'Q1 Q2 E3 L3', 'E3 Q2 J3 O1', 'T0 U0 U1 T1', 'T1 U1 U2 T2', 'T2 U2 Q1 T3', 'U0 V0 V1 U1', 'U1 V1 V2 U2', 'U2 V2 W3 Q1', 'V0 X0 X1 V1', 'V1 X1 X2 V2', 'V2 X2 X3 W3',
   'Q1 W3 W4 Q2', 'Q2 W4 W5 Q3', 'Q3 W5 W6 Q4', 'W3 X3 X4 W4', 'W4 X4 X5 W5', 'W5 X5 X6 W6', 'X0 Z0 X1', 'X1 Z0 X2', 'X2 Z0 X3', 'X3 Z0 Z1 X4', 'X4 Z1 X5', 'X5 Z1 Z2 X6', 'Q4 W6 Q5', 'J3 Q2 Q3 J2', 'J2 Q3 Q4 J1', 'J1 Q4 Q5 C1 K2 O3', 'C1 Q5 Q8 C2'].map((s) => s.split(' '));
 for (let k = 0; k < 3; k++) for (let c = 0; c < 5; c++) PLATES.push([`R${k}${c}`, `R${k}${c + 1}`, `R${k + 1}${c + 1}`, `R${k + 1}${c}`]);
+const EYES = ['L1', 'L2', 'L3', 'E3', 'E2', 'E1'];
 
 export function facetMask(): Part {
   const out = newPart(), place = (n: string, s: number) => { const [x, y, d] = P[n]; return new Vector3(s * x * U, EYE + y * U, BACK - d); };
@@ -46,23 +49,39 @@ export function facetMask(): Part {
   for (const s of [-1, 1]) for (const plate of PLATES) {
     const { p, c, n } = shape(plate, s);
     // Plates that lie almost level with each other show no line between them.
-    const sharp = p.map((v, i) => { const f = flat.get(edge(v, p[(i + 1) % p.length]))!; return f.length < 2 || f[0].dot(f[1]) < 0.955; });
+    const sharp = p.map((v, i) => { const w = p[(i + 1) % p.length], f = flat.get(edge(v, w))!; return f.length < 2 || (f[0].dot(f[1]) < 0.955 && !(v.x === 0 && w.x === 0 && Math.max(v.y, w.y) < EYE - 90 * U)); });
     // A flat face with a narrow, paler worn edge that catches the light.
-    const rim: number[] = [], face: number[] = [];
-    p.forEach((v, i) => {
+    // The throat guard is matt and darker, so it stays in the shadow of the chin.
+    const throat = follow.has(plate[0]), dark = throat ? 0.024 : 0.02, matt = throat ? 1 : 0.6;
+    const face: number[] = [], bevel = p.map((v, i) => {
       const a = p[(i + p.length - 1) % p.length].clone().sub(v).normalize(), b = p[(i + 1) % p.length].clone().sub(v).normalize(), inward = a.add(b), l = inward.length();
       if (l > 1e-3) inward.divideScalar(l); if (inward.dot(c.clone().sub(v)) < 0) inward.negate();
-      const e = v.clone().addScaledVector(inward, 0.0011 / Math.max(0.35, Math.sqrt(Math.max(0, 1 - (l / 2) ** 2)) + 0.2));
-      const head = follow.get(plate[i]) ?? 1, worn = sharp[i] || sharp[(i + p.length - 1) % p.length]; rim.push(put(v, worn ? n.clone().addScaledVector(inward, -0.7).normalize() : n, worn ? 0.07 : 0.02, 0.55, head)); face.push(put(e, n, 0.02, 0.6, head));
+      const e = v.clone().addScaledVector(inward, 0.0011 / Math.max(0.35, Math.sqrt(Math.max(0, 1 - (l / 2) ** 2)) + 0.2)), head = follow.get(plate[i]) ?? 1;
+      face.push(put(e, n, dark, matt, head));
+      return { v, e, inward, head };
     });
-    for (let i = 0; i < p.length; i++) { const j = (i + 1) % p.length; tri(rim[i], rim[j], face[i], n); tri(rim[j], face[j], face[i], n); if (i > 0 && j > 0) tri(face[0], face[i], face[j], n); }
-    if (/T0|F0|B0|U0/.test(plate.join())) for (let i = 1; i + 1 < p.length; i++) front.push([p[0], p[i], p[i + 1]]);
+    // Each side has its own edge, so flat joins stay invisible even where they meet a sharp one.
+    bevel.forEach((A, i) => {
+      const B = bevel[(i + 1) % p.length], worn = sharp[i], pale = /^n/.test(plate[i]) && /^n/.test(plate[(i + 1) % p.length]) ? 0.11 : throat ? 0.05 : 0.07;
+      const side = (q: typeof A) => put(q.v, worn ? n.clone().addScaledVector(q.inward, -0.7).normalize() : n, worn ? pale : dark, worn && !throat ? 0.55 : matt, q.head), foot = (q: typeof A) => put(q.e, n, dark, matt, q.head);
+      const a = side(A), b = side(B), ea = foot(A), eb = foot(B);
+      tri(a, b, ea, n); tri(b, eb, ea, n);
+    });
+    for (let i = 1; i + 1 < p.length; i++) tri(face[0], face[i], face[i + 1], n);
+    // Little sheen on it either, and no glow at the edge.
+    if (throat) for (let i = face[0]; i < count(out); i++) { out.surf[i * 4 + 1] = 0.5; out.tint[i * 4 + 3] = 0; }
+    if (/T0|F0|B0|U0|n0/.test(plate.join())) for (let i = 1; i + 1 < p.length; i++) front.push([p[0], p[i], p[i + 1]]);
+  }
+  // The eyes are holes into nothing: black that no light touches (marked by a tint strength below zero).
+  for (const s of [-1, 1]) {
+    const { p, n } = shape(EYES, s), at = p.map((v) => { const i = put(v, n, 0, 1); out.tint[i * 4 + 3] = -1; return i; });
+    for (let i = 1; i + 1 < at.length; i++) tri(at[0], at[i], at[i + 1], n);
   }
   // The white line: a long bar, a short dash, then a spike down to the brow.
   const depth = (x: number, y: number) => { let z = 0; for (const [a, b, c] of front) { const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y); if (Math.abs(d) < 1e-12) continue; const u = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / d, v = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / d; if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) z = Math.min(z, a.z * u + b.z * v + c.z * (1 - u - v)); } return z; };
   for (const [hi, lo, w0, w1] of [[238, 72, 3.6, 3.6], [58, 42, 3.6, 3.6], [36, 8, 3.4, 0.3]]) for (const s of [-1, 1]) {
     const rows: number[][] = [], n = new Vector3(s * 0.12, 0.2, -1).normalize();
-    const ys = [hi, ...[212, 155, 84, 22].filter((y) => y < hi && y > lo), lo];
+    const ys = [hi, ...[212, 155, 84, 22, 16].filter((y) => y < hi && y > lo), lo];
     for (const y of ys) { const w = w0 + ((w1 - w0) * (hi - y)) / (hi - lo), Y = EYE + y * U; rows.push([0, w * U * s].map((x) => { const i = put(new Vector3(x, Y, depth(x, Y) - (y > 150 ? 0.0022 : 0.0009)), n, 0.86, 0.55); out.tint[i * 4 + 2] = 0.84; return i; })); }
     for (let k = 0; k + 1 < rows.length; k++) { tri(rows[k][0], rows[k][1], rows[k + 1][0], n); tri(rows[k][1], rows[k + 1][1], rows[k + 1][0], n); }
   }
