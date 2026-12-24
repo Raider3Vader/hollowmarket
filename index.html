@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hollowmarket</title>
+  <meta name="description" content="A medieval assassin game for the browser. Alpha 0.1: movement." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23191b1f'/><path d='M16 5c-5 2-8 8-8 15l3 7h10l3-7c0-7-3-13-8-15z' fill='%23555c63'/><path d='M12 17h8l-1 4h-6z' fill='%23191b1f'/></svg>" />
+  <link rel="stylesheet" href="/src/ui/style.css" />
+</head>
+<body>
+  <canvas id="view" aria-label="Game view"></canvas>
+  <div id="dot" hidden></div>
+  <div id="prompt" role="status"></div>
+  <pre id="debug" hidden></pre>
+  <main id="menu">
+    <div class="panel">
+      <h1>Hollowmarket</h1>
+      <p class="version">Alpha 0.1: movement</p>
+      <p>An empty stretch of the market quarter. Cross it by street and by rooftop.</p>
+      <button id="play" disabled>Loading</button>
+      <p id="error" role="alert" hidden></p>
+      <dl>
+        <dt>W A S D</dt><dd>Move</dd>
+        <dt>Mouse</dt><dd>Look</dd>
+        <dt>Shift</dt><dd>Run</dd>
+        <dt>Space</dt><dd>Jump, vault, spring up a wall</dd>
+        <dt>E</dt><dd>Climb up, climb down, grab a ledge</dd>
+        <dt>C</dt><dd>Sneak, or let go of a wall</dd>
+        <dt>Hold right mouse</dt><dd>First person (V keeps it on)</dd>
+        <dt>R</dt><dd>Back to the gate</dd>
+        <dt>`</dt><dd>Frame rate and debug view</dd>
+        <dt>Esc</dt><dd>Pause</dd>
+      </dl>
+      <fieldset>
+        <label>Mouse speed <input id="sens" type="range" min="0.3" max="2.5" step="0.1" /></label>
+        <label><input id="invert" type="checkbox" /> Invert up and down</label>
+        <label><input id="low" type="checkbox" /> Faster, simpler graphics</label>
+      </fieldset>
+    </div>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

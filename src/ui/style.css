@@ -1,0 +1,22 @@
+:root { color-scheme: dark; --ink: #e6e3dc; --dim: #a9a79f; --night: #17191d; --edge: #3b3f45; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--ink); font: 16px/1.5 "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif; }
+[hidden] { display: none !important; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#dot { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0009; pointer-events: none; }
+#prompt { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); padding: 5px 14px; background: #14161acc; border-radius: 4px; white-space: pre; pointer-events: none; }
+#prompt:empty { display: none; }
+#debug { position: fixed; left: 12px; top: 12px; margin: 0; padding: 10px 12px; background: #0c0e11d9; border-radius: 4px; font: 12px/1.55 ui-monospace, Menlo, Consolas, monospace; color: #bfe8cd; pointer-events: none; }
+#menu { position: fixed; inset: 0; overflow: auto; display: flex; padding: 24px; background: linear-gradient(90deg, #111316f2 0, #111316d0 34rem, #11131640 60rem); }
+.panel { width: 100%; max-width: 25rem; margin: auto 0; margin-left: clamp(0px, 5vw, 80px); }
+h1 { margin: 0; font-size: 2.9rem; font-weight: 500; line-height: 1.1; letter-spacing: -0.01em; }
+.version { margin: 4px 0 14px; color: var(--dim); }
+button { margin: 6px 0 20px; padding: 11px 30px; font: inherit; font-size: 1.1rem; color: #17191d; background: #dcd6c8; border: 0; border-radius: 4px; cursor: pointer; }
+button:hover:enabled { background: #fff; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #e0b070; outline-offset: 3px; }
+#error { color: #ffb4a0; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 18px; margin: 0 0 18px; font-size: .95rem; }
+dt { color: var(--ink); } dd { margin: 0; color: var(--dim); }
+fieldset { display: grid; gap: 6px; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--edge); font-size: .95rem; }
+label { display: flex; align-items: center; gap: 10px; } input { accent-color: #dcd6c8; } #sens { flex: 1; max-width: 13rem; }
